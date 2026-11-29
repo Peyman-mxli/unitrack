@@ -1,0 +1,48 @@
+# Lesson 26 — Deployment and production security
+
+[Course index](README.md) | [Source file](https://github.com/Peyman-mxli/unitrack/blob/71100d5f8990373f709ae1b191a317c88386b196/config.py)
+
+## Learning objectives
+Understand the technology, trace its implementation and security implications, and practice safely.
+
+UniTrack runs locally with Python 3.11, Flask and SQLite; the repository documents a Render deployment and includes Gunicorn and PostgreSQL dependencies. Deployment documentation is not proof of current service availability or persistent storage. A production deployment requires HTTPS, a persistent secret, controlled database connection, private durable photo storage, monitored backups and role/MFA enforcement.
+
+### Local setup
+In Windows PowerShell, open the existing project directory or clone into a separate directory. Run py -3.11 -m venv .venv if needed, then .\.venv\Scripts\python.exe -m pip install -r requirements.txt and .\.venv\Scripts\python.exe run.py. Open http://127.0.0.1:5000. Set actual private environment variables per .env.example; never publish them. Stop Flask before maintenance. The repository provides scripts/sync_latest.ps1, safe_update.ps1, backup_sqlite.py and database_health.py. Back up data before changes and test restoration.
+
+### Production checklist
+Use a production WSGI server and trusted reverse proxy with HTTPS. Disable debug and local self-scanning; enforce authorized operators and appropriate administrator MFA. Confirm secure cookies, rate limits, access control, secret persistence and SMTP. Store data centrally when multiple machines need the same records; Git does not synchronize private data. Test concurrent scans, QR copying risks, account recovery, private photo access, timezone handling and disaster recovery. Define privacy/retention procedures. Rotating a secret affects sessions, QR signatures and encrypted MFA material: plan migration rather than changing it casually.
+
+### Practice
+Inspect config.py and deployment settings without revealing secrets. In a disposable staging environment verify HTTPS, cookies, MFA, operator restrictions and restart persistence. Restore a test backup. Do not run destructive reset scripts against real data.
+
+### Check your understanding
+Q: Why not Flask debug mode in production? A: It is a development tool, not a hardened public service.
+Q: Why keep a stable secret? A: Signed and encrypted data depend on it.
+Q: Does hosted PostgreSQL alone guarantee backups? A: No.
+
+## Actual source excerpt
+From `config.py`, lines 90–102 at the reviewed revision. Excerpt may require surrounding code.
+
+```python
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_COOKIE_SECURE = (os.environ.get("UNITRACK_ENV", "").lower() == "production" or IS_HOSTED)
+    REMEMBER_COOKIE_HTTPONLY = True
+    REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
+    REMEMBER_COOKIE_DURATION = timedelta(days=7)
+    PERMANENT_SESSION_LIFETIME = timedelta(hours=12)
+    SESSION_REFRESH_EACH_REQUEST = False
+
+    # Flask debug mode for development.
+    DEBUG = os.environ.get("FLASK_DEBUG", "False").lower() == "true"
+
+```
+
+## Further study
+- [Flask documentation](https://flask.palletsprojects.com/)
+- [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
+- [GitHub Actions documentation](https://docs.github.com/en/actions)
+
+[Return to course index](README.md)

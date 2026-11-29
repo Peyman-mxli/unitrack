@@ -1,0 +1,61 @@
+# Lesson 24 — Automated testing, debugging and acceptance
+
+[Course index](README.md) | [Source file](https://github.com/Peyman-mxli/unitrack/blob/71100d5f8990373f709ae1b191a317c88386b196/tests/test_unitrack.py)
+
+## Learning objectives
+Understand the technology, trace its implementation and security implications, and practice safely.
+
+Software quality requires both verification (is the software built correctly?) and validation (does it meet user needs?). tests/test_unitrack.py contains automated integration tests using isolated application/database state. The academic report dated 21 November 2026 documents 82 passing automated integration tests, not a fresh execution by this guide.
+
+### Acceptance matrix
+PF-01 homepage; PF-02 dashboard; PF-03 QR exit; PF-04 history counts; PF-05 credential export (extra page defect); PF-06 replacement review; PF-07 old QR rejected; PF-08 visitor pass and unified history: favorable manual evidence with stated limits.
+PF-09 expiration; PF-10 manual code; PF-11 notices; PF-12 support; PF-13 roles; PF-14 persistence (partial); PF-15 rapid duplicate; PF-16 invalid registration code; PF-17 code reuse; PF-18 password minimum; PF-19 password reuse; PF-20 lockout; PF-21 MFA; PF-22 camera scanning: not closed manually. PF-23 visitor photo/preview: automated pass, local visual acceptance pending.
+
+### Debugging method
+Reproduce using test data, record expected/actual results, identify route, service and model, inspect logs and relevant database rows, change the smallest relevant component, rerun regression tests, then capture redacted evidence. Never claim a pass based only on code existence. The visitor history bug was a concrete omitted-table defect; printing produced two pages rather than one.
+
+### Practice
+From the activated virtual environment run python -m unittest discover -s tests -v. Read the CI workflow to confirm its exact command. Add a local regression test for a valid and invalid path, and verify the negative path causes no unwanted write. Record evidence without secrets.
+
+### Check your understanding
+Q: Does 82 passing tests mean no defects? A: No.
+Q: Why use isolated databases? A: Repeatability and safety.
+Q: What remains pending for PF-14? A: Direct database integrity reconciliation.
+
+## Actual source excerpt
+From `tests/test_unitrack.py`, lines 9–33 at the reviewed revision. Excerpt may require surrounding code.
+
+```python
+class UniTrackTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory(prefix="unitrack-tests-")
+        os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(cls.folder.name, "test.db").replace("\\", "/")
+        os.environ["FLASK_DEBUG"] = "False"
+        os.environ.pop("UNITRACK_INITIAL_ADMIN_PASSWORD", None)
+        from app import create_app
+        from app.database import db
+        from app.models.user_model import User
+        from app.models.academic_models import (
+            UniversityClass, ClassEnrollment, ClassMeeting, ClassAttendance
+        )
+        from werkzeug.security import generate_password_hash
+        cls.app = create_app()
+        cls.app.config["TESTING"] = True
+        cls.db = db
+        with cls.app.app_context():
+            for username, role in [("Admin", "administrativo"), ("StudentA", "estudiante"),
+                                   ("TeacherA", "docente"), ("StaffA", "personal")]:
+                db.session.add(User(
+                    username=username, email=username.lower() + "@example.test",
+                    first_name=username, last_name="Test", phone="0000000000",
+                    role=role, language="es",
+                    password_hash=generate_password_hash("TestingPassword123!"),
+```
+
+## Further study
+- [Flask documentation](https://flask.palletsprojects.com/)
+- [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
+- [GitHub Actions documentation](https://docs.github.com/en/actions)
+
+[Return to course index](README.md)

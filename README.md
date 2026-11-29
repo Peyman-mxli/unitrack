@@ -10,6 +10,17 @@
 
 **Updated academic security proposal and code-to-feature map:** [Proyecto Integrador II — Seguridad 2026](docs/PROYECTO_INTEGRADOR_II_SEGURIDAD_2026.md). The linked report includes evidence requests PF-01–PF-22; unverified cases remain pending rather than being marked passed.
 
+
+## UniTrack Engineering Masterclass (English)
+
+Learn the entire project step by step through **27 numbered lessons**, actual source-code excerpts, practical exercises, and review questions with answers.
+
+- [Start the complete course](docs/masterclass/README.md)
+- [Complete technical reference: architecture, technologies, security, modules and testing](docs/masterclass/TECHNICAL-GUIDE.md)
+- [Source-file map with links to the reviewed code](docs/masterclass/SOURCE-MAP.md)
+
+The course is based on the reviewed November 2026 source and academic evidence. It distinguishes implemented controls from demonstrated test results and does not publish private user data.
+
 ---
 
 ## Permanent member IDs and temporary visitors (November 2026)
