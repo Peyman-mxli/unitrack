@@ -1980,6 +1980,131 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(administrator.get(f"/credentials/card/{uid}").status_code, 200)
         self.assertEqual(administrator.get("/credentials/manage").status_code, 200)
 
+    def test_immutable_roles_block_all_authenticated_role_changes(self):
+        """No existing role can be changed via the old route or profile edit."""
+        from werkzeug.security import generate_password_hash
+        from app.models.user_model import User
+        from app.services.permanent_credential_service import (
+            permanent_credential_for_user, resolve_permanent_credential,
+        )
+
+        with self.app.app_context():
+            person = User(username="ImmutableRoleMember",
+                email="immutable-role-member@example.test",
+                first_name="Immutable", last_name="Member", phone="0000000000",
+                role="estudiante", language="es", is_active_user=True,
+                password_hash=generate_password_hash("TestingPassword123!"))
+            visitor = User(username="ImmutableRoleVisitor",
+                email="immutable-role-visitor@example.test",
+                first_name="Immutable", last_name="Visitor", phone="0000000000",
+                role="visitante", language="es", is_active_user=True,
+                password_hash=generate_password_hash("TestingPassword123!"))
+            self.db.session.add_all([person, visitor])
+            self.db.session.commit()
+            uid = person.id
+            token, manual = permanent_credential_for_user(person)
+            actors = {
+                item.username: (item.id, item.role)
+                for item in self.db.session.execute(self.db.select(User).where(
+                    User.username.in_(["Admin", "ImmutableRoleMember", "TeacherA",
+                                       "StaffA", "ImmutableRoleVisitor"])
+                )).scalars()
+            }
+        for username, (actor_id, original_role) in actors.items():
+            with self.subTest(actor=username):
+                client = self._signed_in_client(username)
+                with client.session_transaction() as sess:
+                    csrf = sess.get("csrf_token")
+                self.assertTrue(csrf)
+                for target_id in {uid, actor_id}:
+                    url = f"/admin/users/{target_id}/change-role"
+                    with client.get(url) as response:
+                        self.assertEqual(response.status_code, 403)
+                    with client.post(url, data={"csrf_token": csrf, "role": "administrativo"}) as response:
+                        self.assertEqual(response.status_code, 403)
+                    with client.post(url, json={"role": "docente"},
+                                     headers={"X-CSRF-Token": csrf}) as response:
+                        self.assertEqual(response.status_code, 403)
+                with self.app.app_context():
+                    self.assertEqual(self.db.session.get(User, actor_id).role, original_role)
+                    self.assertEqual(self.db.session.get(User, uid).role, "estudiante")
+
+        admin = self._signed_in_client("Admin")
+        for url in ("/admin/users", f"/admin/users/{uid}/edit"):
+            with admin.get(url) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(b"/change-role", response.data)
+        with admin.session_transaction() as sess:
+            csrf = sess.get("csrf_token")
+        with admin.post(f"/admin/users/{uid}/update",
+                        data={"csrf_token": csrf, "role": "administrativo"}) as response:
+            self.assertEqual(response.status_code, 403)
+        with admin.post(f"/admin/users/{uid}/update", json={"new_role": "docente"},
+                        headers={"X-CSRF-Token": csrf}) as response:
+            self.assertEqual(response.status_code, 403)
+        with self.app.app_context():
+            person = self.db.session.get(User, uid)
+            self.assertEqual(person.role, "estudiante")
+            self.assertTrue(permanent_credential_for_user(person) == (token, manual))
+            for value in (token, manual):
+                self.assertEqual(resolve_permanent_credential(value)[0].id, uid)
+
+    def test_immutable_roles_orm_and_account_lifecycle(self):
+        """Allow new accounts; block ORM role mutation and preserve issued identities."""
+        from app.models.user_model import User
+        from app.routes.admin_views import can_delete_user
+        from app.services.permanent_credential_service import (
+            permanent_credential_for_user, resolve_permanent_credential,
+        )
+        with self.app.app_context():
+            old = User(username="ImmutableOldMember", email="immutable-old@example.test",
+                first_name="Old", last_name="Member", phone="0000000000",
+                role="estudiante", language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(old)
+            self.db.session.commit()
+            uid = old.id
+            token, manual = permanent_credential_for_user(old)
+            with self.assertRaises(ValueError):
+                old.role = "administrativo"
+            self.db.session.rollback()
+            old = self.db.session.get(User, uid)
+            self.assertEqual(old.role, "estudiante")
+            old.first_name = "Updated"
+            self.db.session.commit()
+            admin = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            allowed, _ = can_delete_user(old, admin)
+            self.assertFalse(allowed, "Issued accounts must be deactivated, not deleted")
+
+        client = self._signed_in_client("Admin")
+        with client.get(f"/admin/users/{uid}/edit") as page:
+            self.assertEqual(page.status_code, 200)
+            match = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+            self.assertIsNotNone(match)
+            csrf = match.group(1).decode()
+        with client.post(f"/admin/users/{uid}/toggle-active",
+                         data={"csrf_token": csrf}) as response:
+            self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            old = self.db.session.get(User, uid)
+            self.assertFalse(old.is_active_user)
+            self.assertEqual(old.role, "estudiante")
+            for value in (token, manual):
+                with self.assertRaises(ValueError):
+                    resolve_permanent_credential(value)
+            new = User(username="ImmutableNewMember", email="immutable-new@example.test",
+                first_name="New", last_name="Member", phone="0000000000",
+                role="docente", language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(new)
+            self.db.session.commit()
+            self.assertNotEqual(new.id, uid)
+            self.assertEqual(new.role, "docente")
+            new_token, new_code = permanent_credential_for_user(new)
+            self.assertTrue(new_token != token and new_code != manual)
+            self.assertEqual(resolve_permanent_credential(new_token)[0].id, new.id)
+
     def test_permanent_qr_reuses_same_code_for_multiple_visits(self):
         from app.models.user_model import User
         from app.models.access_log_model import AccessLog

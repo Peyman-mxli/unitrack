@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed by source review; runtime regression pending
+- **Status:** Reproduced; immutable-role policy implemented on a new branch; verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -44,3 +44,18 @@ In an isolated database, issue a demo credential, change its role, refresh the c
 - [app/services/permanent_credential_service.py#L21-L90](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/app/services/permanent_credential_service.py#L21-L90)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Approved policy change — 29 November 2026
+
+The original regression (three failures in 2.879 s) confirmed that role changes broke credential consistency. I subsequently approved a stricter policy: no existing account may change role through the application, including via an administrator. The earlier experimental role-transition implementation is superseded and has not been merged. This branch starts from the verified main revision instead.
+
+The legacy GET and POST role-change endpoint now rejects authenticated requests with HTTP 403. The editable UI no longer offers role changes, and the profile update endpoint rejects explicit role/new_role payloads. An SQLAlchemy attribute guard rejects role mutations on persisted/detached User objects while allowing initial registration. Accounts with issued permanent credentials cannot be physically deleted through the existing guarded deletion flow, even without access history; deactivate them instead. Existing deletion and administrator protections remain. This reduces the risk of reusing a deleted identity/credential. No database schema migration or real-account mutation is performed. Raw SQL, database-owner writes, and bulk updates that bypass ORM attribute events are outside this application-level guard. Existing account deactivation is reversible; a separate irreversible retirement workflow is not included. Existing unique username/email requirements remain. Temporary visitor-pass revocation and administrator-account provisioning controls remain separate concerns.
+
+### Verification commands
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_immutable_roles -v
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Expected: 2 new targeted tests pass; complete suite 86 tests. Results not yet recorded. No real QR values are published.
