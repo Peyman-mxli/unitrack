@@ -21,6 +21,16 @@ Learn the entire project step by step through **27 numbered lessons**, actual so
 
 The course is based on the reviewed November 2026 source and academic evidence. It distinguishes implemented controls from demonstrated test results and does not publish private user data.
 
+
+## Bug Investigation & Debugging Journal
+
+I document defects, root causes, impacts, proposed fixes and regression-test evidence as part of my ongoing software engineering and quality assurance work.
+
+- [Bug investigation register — 11 findings](docs/bug-investigation/README.md)
+- [My debugging and remediation workflow](docs/bug-investigation/DEBUGGING-WORKFLOW.md)
+
+Findings were identified through AI-assisted source review and CI inspection. Open findings are not represented as fixed; resolution records will link verified corrective commits and tests.
+
 ---
 
 ## Permanent member IDs and temporary visitors (November 2026)
