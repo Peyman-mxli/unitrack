@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed locally; correction on investigation branch, verification pending
+- **Status:** Confirmed locally; 4/4 corrected regressions passed; full suite and CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -36,7 +36,7 @@ With synthetic accounts and an isolated database, test concurrent authorized ope
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report on the investigation branch. **Verification:** Original reproduction confirmed; corrected tests pending.
+**Fix:** Implemented alongside this report on the investigation branch. **Verification:** Original reproduction confirmed; corrected local regressions 4/4 passed in 14.904 s; full suite and CI pending.
 
 ## Affected source
 
@@ -73,4 +73,21 @@ I serialize permanent member scans by acquiring a database write lock on the exi
 
 I retained the two entry tests and added two overlapping checkout tests with synthetic existing visits. Tests require exactly one successful transition, one rejection and a single visit row with the correct open/closed state.
 
-I deferred a uniqueness constraint and historical duplicate cleanup pending a non-destructive data review. This is application-level serialization for the exercised permanent and visitor paths, not a global database invariant. Legacy temporary-token/opt-in legacy ID interactions, direct database writes, credential replacement/revocation/deactivation races and PostgreSQL isolation/lock behavior are unverified. The correction and four tests await local execution and CI; no successful result is claimed.
+I deferred a uniqueness constraint and historical duplicate cleanup pending a non-destructive data review. This is application-level serialization for the exercised permanent and visitor paths, not a global database invariant. Legacy temporary-token/opt-in legacy ID interactions, direct database writes, credential replacement/revocation/deactivation races and PostgreSQL isolation/lock behavior are unverified. The four corrected local regressions passed; full integration suite and CI remain pending.
+
+## Actual corrected Windows regression results — 29 November 2026
+
+I synchronized the investigation branch from `5395caf` to [b5533c9](https://github.com/Peyman-mxli/unitrack/commit/b5533c9f20fba61c786f8ae16f29856cee67d2bc) with a fast-forward pull and reran the targeted tests in the active Windows Python virtual environment. Actual developer-supplied console output:
+
+```text
+test_ut003_concurrent_permanent_checkout_closes_once ... ok
+test_ut003_concurrent_permanent_scans_keep_one_open_visit ... ok
+test_ut003_concurrent_visitor_checkout_closes_once ... ok
+test_ut003_concurrent_visitor_scans_keep_one_open_visit ... ok
+
+Ran 4 tests in 14.904s
+
+OK
+```
+
+The tests demonstrate one successful transition and one controlled rejection for the two simultaneous requests, preserving a single visit row and the expected open or closed state in all four scenarios. The test barriers intentionally introduce bounded waits; the timing is not a production performance measurement. I have not yet run the full corrected integration suite, verified CI, or merged UT-003. Historical duplicate cleanup, database-level uniqueness and other database engines remain outside this evidence.

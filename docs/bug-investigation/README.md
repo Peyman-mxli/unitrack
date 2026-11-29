@@ -14,7 +14,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 |---|---|---|---|
 | [UT-001](UT-001-role-change-qr.md) | Immutable roles / credential consistency | High | Resolved; immutable roles, 86/86 local and PR CI, merged |
 | [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
-| [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Confirmed: both original regressions failed; correction verification pending |
+| [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Confirmed; corrected local regressions 4/4 passed (14.904 s); full suite and CI pending |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Resolved; local and PR CI passed; merged |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Source-supported concurrency risk; reproduction pending |
 | [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Conditional configuration risk; deployment not inspected |
