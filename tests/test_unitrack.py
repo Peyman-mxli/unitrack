@@ -625,6 +625,60 @@ class UniTrackTests(unittest.TestCase):
         }, environ_overrides={"REMOTE_ADDR": independent_ip})
         self.assertEqual(independent.status_code, 401)
 
+    def test_ut005_ip_window_and_action_isolation(self):
+        """Old attempts and other action buckets must not exhaust a login window."""
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.219"
+        with self.app.app_context():
+            now = datetime.utcnow()
+            for _ in range(12):
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="login",
+                    attempted_at=now - timedelta(minutes=2)))
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="recovery", attempted_at=now))
+            self.db.session.commit()
+
+        response = self.app.test_client().post("/auth/login", json={
+            "login": "ut005-no-such-user@example.test",
+            "password": "synthetic-invalid-password",
+        }, environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 401)
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip, AuthAttempt.action == "login",
+                    AuthAttempt.attempted_at >= datetime.utcnow() - timedelta(seconds=60)
+                )).scalar_one()
+            self.assertEqual(count, 1)
+
+    def test_ut005_ip_reservation_failure_denies_request_and_rolls_back(self):
+        """A failed reservation must not admit the request or retain partial writes."""
+        from unittest.mock import patch
+        from sqlalchemy.exc import SQLAlchemyError
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.220"
+        client = self.app.test_client()
+        payload = {"login": "ut005-no-such-user@example.test",
+                   "password": "synthetic-invalid-password"}
+        with patch.object(self.db.session, "commit",
+                          side_effect=SQLAlchemyError("Synthetic reservation failure")):
+            response = client.post("/auth/login", json=payload,
+                                   environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 503)
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip, AuthAttempt.action == "login"
+                )).scalar_one()
+            self.assertEqual(count, 0)
+
+        response = client.post("/auth/login", json=payload,
+                               environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 401)
+
     def test_password_history_rejects_previous_passwords_after_multiple_changes(self):
         """An account cannot revert to an earlier password, even via JSON API."""
         from unittest.mock import patch

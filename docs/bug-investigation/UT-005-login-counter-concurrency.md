@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Account-level correction verified locally: 6/6 targeted and 99/99 full tests passed; IP limiter reproduction pending
+- **Status:** Account-level correction verified locally; IP limiter defect reproduced and correction implemented; combined verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -36,7 +36,7 @@ Use a disposable account and controlled concurrent test requests. Assert the exp
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected local regressions passed 6/6 in 6.777 s; full suite passed 99/99 in 57.152 s; IP limiter and CI pending.
+**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected local regressions passed 6/6 in 6.777 s; full suite passed 99/99 in 57.152 s before IP correction; IP race reproduced; combined suite and CI pending.
 
 ## Affected source
 
@@ -77,7 +77,7 @@ I also serialize successful login counter resets and email unlock consumption. A
 
 I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests and the subsequent 99-test full suite passed locally as recorded below; IP limiter investigation and CI remain pending.
 
-The independent per-IP count-then-insert limiter remains a separate, source-supported concurrency risk requiring its own controlled reproduction and correction. PostgreSQL/other isolation modes, lock timeouts under production load, actual email delivery and races outside the tested account security paths remain unverified. Application-level transaction locking is not a global guarantee for unrestricted database writes.
+The independent per-IP count-then-insert limiter was subsequently reproduced and a correction implemented below. PostgreSQL/other isolation modes, lock timeouts under production load, actual email delivery and races outside the tested account security paths remain unverified. Application-level transaction locking is not a global guarantee for unrestricted database writes.
 
 ## Actual corrected Windows regression results — 29 November 2026
 
@@ -112,4 +112,23 @@ All 99 tests passed. Only the final console summary was supplied, so I do not cl
 
 ## Separate IP limiter reproduction preparation
 
-I added a regression using the actual Flask login route and isolated SQLite database. It seeds a synthetic documentation-range IP's login-attempt history one request below the configured limit, then overlaps two independent test-client requests at the attempt-insert boundary. I assert exactly one admitted attempt and one HTTP 429 rejection, and verify the persisted count does not exceed the existing limit. A second independent IP is checked to ensure it is not rejected due to the first IP's history. No live endpoint, real account or production database is involved. The bounded synchronization wait allows a later serialized implementation to complete. I have not changed the limiter itself or claimed a reproduction outcome; this test awaits local execution.
+I added a regression using the actual Flask login route and isolated SQLite database. It seeds a synthetic documentation-range IP's login-attempt history one request below the configured limit, then overlaps two independent test-client requests at the attempt-insert boundary. I assert exactly one admitted attempt and one HTTP 429 rejection, and verify the persisted count does not exceed the existing limit. A second independent IP is checked to ensure it is not rejected due to the first IP's history. No live endpoint, real account or production database is involved. The bounded synchronization wait allows a later serialized implementation to complete. At the time I prepared this regression, I had not changed the limiter. The subsequent actual result and correction are recorded below.
+
+## Actual IP limiter reproduction — 29 November 2026
+
+At [be73538](https://github.com/Peyman-mxli/unitrack/commit/be7353873ce48ce6b8087434384fac21152230c6), the developer ran the new targeted IP limiter regression in isolated SQLite. Relevant actual console output:
+
+```text
+test_ut005_ip_login_limit_concurrent_requests ... FAIL
+AssertionError: 13 != 12 : IP limiter exceeded configured capacity: [401, 401]
+Ran 1 test in 2.322s
+FAILED (failures=1)
+```
+
+I confirmed both simultaneous requests passed the rate limiter and were rejected later by credential authentication. The persisted attempt count exceeded the existing limit by one. No live service or real account was tested.
+
+## IP limiter correction under verification
+
+I extracted the existing sliding-window admission logic to `app/services/auth_rate_limit_service.py`. On SQLite, a zero-row UPDATE establishes a database write transaction before the count. This does not modify historical rows. The lock serializes the count and admitted attempt insertion until commit or rollback. For PostgreSQL, I implemented a transaction-scoped SHARE ROW EXCLUSIVE table lock and require READ COMMITTED isolation. PostgreSQL is not yet tested. Unsupported dialects or isolation modes and database reservation errors fail closed with HTTP 503 rather than silently admitting a protected request. Exhausted buckets retain HTTP 429. All original action-specific limits, IP scoping, window durations, cleanup of expired history, and CSRF ordering are unchanged.
+
+The design intentionally uses a coarse database lock rather than a new migration or process-local mutex. SQLite serializes writers and the PostgreSQL table lock serializes attempt reservations across buckets; throughput, contention and alternative isolation settings must be evaluated before production scale. I added tests for expired-window/action isolation and failed reservation rollback/recovery, retaining the original overlapping-request test. Nine UT-005 tests and 102 total integration tests are now expected, not yet verified. No merge or production database change is claimed.

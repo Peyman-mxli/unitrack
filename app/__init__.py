@@ -926,8 +926,10 @@ def create_app():
         """CSRF protection for HTML forms and DB-backed auth throttling."""
         if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
             return
-        from datetime import datetime, timedelta
-        from .models.auth_attempt_model import AuthAttempt
+        from sqlalchemy.exc import SQLAlchemyError
+        from .services.auth_rate_limit_service import (
+            RateLimiterUnavailable, reserve_auth_attempt,
+        )
 
         route = request.path
         if app.config.get("ENFORCE_OPERATOR_SCANS") and route in {
@@ -956,25 +958,15 @@ def create_app():
             action, limit, period_seconds = "mfa", 8, 600
 
         if action:
-            now = datetime.utcnow()
             ip = str(request.remote_addr or "unknown")[:64]
-            count = db.session.execute(
-                db.select(db.func.count(AuthAttempt.id)).where(
-                    AuthAttempt.ip_address == ip,
-                    AuthAttempt.action == action,
-                    AuthAttempt.attempted_at >= now - timedelta(seconds=period_seconds),
-                )
-            ).scalar_one()
-            if count >= limit:
+            try:
+                admitted = reserve_auth_attempt(ip, action, limit, period_seconds)
+            except (SQLAlchemyError, RateLimiterUnavailable):
+                # Never admit a protected request if its reservation failed.
+                app.logger.warning("Authentication rate limiter unavailable.")
+                abort(503, description="Request temporarily unavailable. Please try again later.")
+            if not admitted:
                 abort(429, description="Too many requests. Please try again later.")
-            db.session.add(AuthAttempt(ip_address=ip, action=action, attempted_at=now))
-            if secrets.randbelow(100) == 0:
-                db.session.execute(
-                    db.delete(AuthAttempt).where(
-                        AuthAttempt.attempted_at < now - timedelta(days=1)
-                    )
-                )
-            db.session.commit()
 
         # A session-authenticated JSON mutation must prove that it originated
         # in this same browser session; application/json alone is NOT a CSRF
