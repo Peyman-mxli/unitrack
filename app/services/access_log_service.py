@@ -127,6 +127,21 @@ def get_access_user_by_short_qr_id_code(qr_id_code):
     return None
 
 
+def lock_member_access(user_id):
+    """Serialize visit mutations until commit/rollback, including on SQLite."""
+    from sqlalchemy import update
+    # Explicitly preserve updated_at; a scan is not a profile change.
+    changed = db.session.execute(
+        update(User).where(
+            User.id == user_id, User.is_active_user.is_(True),
+            User.role.in_(ALLOWED_ACCESS_ROLES),
+        ).values(updated_at=User.updated_at).execution_options(synchronize_session=False)
+    )
+    if changed.rowcount != 1:
+        raise ValueError("Active university account is required.")
+    return db.session.get(User, user_id, populate_existing=True)
+
+
 def get_open_access_log_for_user(user_id):
     query = (
         db.select(AccessLog)
@@ -137,7 +152,7 @@ def get_open_access_log_for_user(user_id):
         )
         .order_by(AccessLog.check_in_time.desc())
     )
-    return db.session.execute(query).scalars().first()
+    return db.session.execute(query.execution_options(populate_existing=True)).scalars().first()
 
 
 def get_open_access_log_for_student(student_id):
@@ -154,7 +169,7 @@ def get_latest_access_log_for_user(user_id):
         .filter(AccessLog.student_id == user_id)
         .order_by(AccessLog.check_in_time.desc())
     )
-    return db.session.execute(query).scalars().first()
+    return db.session.execute(query.execution_options(populate_existing=True)).scalars().first()
 
 
 def get_latest_access_log_for_student(student_id):
@@ -188,33 +203,18 @@ def calculate_minutes_until_now(check_in_time):
 
 def create_check_in(student_id=None, personal_id=None, access_method="qr", notes=None, commit=True):
     user_id = student_id if student_id is not None else personal_id
-
     if user_id is None:
         raise ValueError("User id is required")
-
-    user = get_user_by_id_for_access(user_id)
-
-    if not user:
-        raise ValueError("User not found or role is not allowed for access control")
-
-    existing_open_log = get_open_access_log_for_user(user_id)
-
-    if existing_open_log:
-        raise ValueError("User already has an active check-in")
-
-    now = get_current_system_datetime()
-
-    new_log = AccessLog(
-        student_id=user_id,
-        access_date=now.date(),
-        check_in_time=now,
-        check_out_time=None,
-        access_status="checked_in",
-        access_method=access_method,
-        notes=notes
-    )
-
     try:
+        lock_member_access(user_id)
+        if get_open_access_log_for_user(user_id):
+            raise ValueError("User already has an active check-in")
+        now = get_current_system_datetime()
+        new_log = AccessLog(
+            student_id=user_id, access_date=now.date(), check_in_time=now,
+            check_out_time=None, access_status="checked_in",
+            access_method=access_method, notes=notes,
+        )
         db.session.add(new_log)
         if commit:
             db.session.commit()
@@ -227,33 +227,29 @@ def create_check_in(student_id=None, personal_id=None, access_method="qr", notes
 
 
 def create_check_out(student_id=None, personal_id=None, notes=None, commit=True):
+    from sqlalchemy import update
     user_id = student_id if student_id is not None else personal_id
-
     if user_id is None:
         raise ValueError("User id is required")
-
-    user = get_user_by_id_for_access(user_id)
-
-    if not user:
-        raise ValueError("User not found or role is not allowed for access control")
-
-    open_log = get_open_access_log_for_user(user_id)
-
-    if not open_log:
-        raise ValueError("User does not have an active check-in")
-
-    now = get_current_system_datetime()
-
-    open_log.check_out_time = now
-    open_log.access_status = "checked_out"
-
-    if notes:
-        open_log.notes = notes
-
-    if hasattr(open_log, "updated_at"):
-        open_log.updated_at = now
-
     try:
+        lock_member_access(user_id)
+        open_log = get_open_access_log_for_user(user_id)
+        if not open_log:
+            raise ValueError("User does not have an active check-in")
+        now = get_current_system_datetime()
+        values = {"check_out_time": now, "access_status": "checked_out", "updated_at": now}
+        if notes:
+            values["notes"] = notes
+        changed = db.session.execute(
+            update(AccessLog).where(
+                AccessLog.id == open_log.id,
+                AccessLog.check_out_time.is_(None),
+                AccessLog.access_status == "checked_in",
+            ).values(**values).execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            raise ValueError("This entry has already been closed.")
+        db.session.refresh(open_log)
         if commit:
             db.session.commit()
         else:

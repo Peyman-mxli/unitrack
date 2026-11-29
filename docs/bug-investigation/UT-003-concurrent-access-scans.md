@@ -5,12 +5,12 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Source-supported concurrency risk; reproduction pending
+- **Status:** Confirmed locally; correction on investigation branch, verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
 
-I identified a possible race condition when multiple authorized scanners record campus access at the same time.
+I confirmed a race condition when multiple authorized scanners record campus access at the same time.
 
 ## Root cause / evidence
 
@@ -18,7 +18,7 @@ The services read the current open visit and then insert or close a visit in sep
 
 ## Impact
 
-Duplicate open visits or conflicting checkout updates could corrupt presence counts and access history. Actual behavior depends on the database and transaction isolation; this has not been reproduced under load.
+Duplicate open visits or conflicting checkout updates could corrupt presence counts and access history. The controlled SQLite reproduction below confirms duplicate entries; other isolation modes are unverified.
 
 ## My proposed fix
 
@@ -31,12 +31,12 @@ With synthetic accounts and an isolated database, test concurrent authorized ope
 ## Resolution record
 
 - [x] Investigation recorded
-- [ ] Reproduce or confirm with the relevant regression test
-- [ ] Implement and review the fix
+- [x] Reproduce or confirm with the relevant regression test
+- [x] Implement correction on investigation branch; verification pending
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix commit:** Pending. **Verification:** Pending. No application change is claimed in this record.
+**Fix:** Implemented alongside this report on the investigation branch. **Verification:** Original reproduction confirmed; corrected tests pending.
 
 ## Affected source
 
@@ -45,3 +45,32 @@ With synthetic accounts and an isolated database, test concurrent authorized ope
 - [app/models/visitor_access_model.py#L50-L55](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/app/models/visitor_access_model.py#L50-L55)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Actual Windows reproduction — 29 November 2026
+
+I ran the original two regressions on [5395caf](https://github.com/Peyman-mxli/unitrack/commit/5395cafdc832194a99f383563cc37ee80a1f2ed7) against isolated SQLite:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_ut003 -v
+```
+
+```text
+test_ut003_concurrent_permanent_scans_keep_one_open_visit ... FAIL
+AssertionError: 2 != 1 : Duplicate visit rows; scan outcomes: [(200, 'check_in', 'Check-in completed successfully.'), (200, 'check_in', 'Check-in completed successfully.')]
+
+test_ut003_concurrent_visitor_scans_keep_one_open_visit ... FAIL
+AssertionError: 2 != 1 : Duplicate visit rows; scan outcomes: [(200, 'check_in', 'Visitor entry recorded.'), (200, 'check_in', 'Visitor entry recorded.')]
+
+Ran 2 tests in 2.653s
+FAILED (failures=2)
+```
+
+This is actual developer-supplied local output. Both requests returned HTTP 200 and created two rows instead of one for both credential types. The test invokes the real processor in independent authenticated request contexts, with a controlled overlap before insertion, not physical scanners or production traffic.
+
+## Correction under verification
+
+I serialize permanent member scans by acquiring a database write lock on the existing member row before reading visit state. The member update explicitly preserves updated_at. Common entry and exit functions also acquire the lock; checkout uses a conditional update of an open row. I serialize visitor scans on the existing pass row using a no-op nonce update and re-read visit state after acquiring the lock. The request arrival timestamp, captured before waiting, is used for the existing two-second duplicate window; otherwise a blocked simultaneous request could become an unintended exit or re-entry after the lock is released. Rollbacks release locks on rejected scans or exceptions. No credential value or role is changed.
+
+I retained the two entry tests and added two overlapping checkout tests with synthetic existing visits. Tests require exactly one successful transition, one rejection and a single visit row with the correct open/closed state.
+
+I deferred a uniqueness constraint and historical duplicate cleanup pending a non-destructive data review. This is application-level serialization for the exercised permanent and visitor paths, not a global database invariant. Legacy temporary-token/opt-in legacy ID interactions, direct database writes, credential replacement/revocation/deactivation races and PostgreSQL isolation/lock behavior are unverified. The correction and four tests await local execution and CI; no successful result is claimed.

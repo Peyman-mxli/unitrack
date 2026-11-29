@@ -1373,7 +1373,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertIn(b"replaceChildren", script.data)
 
     def _ut003_concurrent_scan_entry(self, credential, log_model, owner_column, owner_id,
-                                     checkout_column):
+                                     checkout_column, expected_action="check_in"):
         """Run the real scan processor in two independent operator sessions."""
         from concurrent.futures import ThreadPoolExecutor
         from threading import Barrier, BrokenBarrierError
@@ -1387,6 +1387,15 @@ class UniTrackTests(unittest.TestCase):
         # to serialize requests before this point without deadlocking the test.
         gate = Barrier(2)
         original_add = self.db.session.add
+        original_commit = self.db.session.commit
+        start_gate = Barrier(2)
+
+        def overlap_commit():
+            try:
+                gate.wait(timeout=3)
+            except BrokenBarrierError:
+                pass
+            return original_commit()
 
         def overlap_add(instance, *args, **kwargs):
             if isinstance(instance, log_model):
@@ -1401,10 +1410,14 @@ class UniTrackTests(unittest.TestCase):
                 user = self.db.session.execute(self.db.select(User).where(
                     User.username == operator)).scalar_one()
                 self.assertTrue(login_user(user))
+                start_gate.wait(timeout=10)
                 result, status = process_access_scan_qr_text(credential)
                 return status, result.get("action"), result.get("message")
 
-        with patch.object(self.db.session, "add", side_effect=overlap_add):
+        hook = (patch.object(self.db.session, "add", side_effect=overlap_add)
+                if expected_action == "check_in" else
+                patch.object(self.db.session, "commit", side_effect=overlap_commit))
+        with hook:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 futures = [pool.submit(scan, operator) for operator in ("Admin", "StaffA")]
                 outcomes = [future.result(timeout=20) for future in futures]
@@ -1413,9 +1426,13 @@ class UniTrackTests(unittest.TestCase):
             rows = self.db.session.execute(self.db.select(log_model).where(
                 owner_column == owner_id)).scalars().all()
             self.assertEqual(len(rows), 1, f"Duplicate visit rows; scan outcomes: {outcomes}")
-            self.assertIsNone(getattr(rows[0], checkout_column),
-                              f"Duplicate scan must not check out; outcomes: {outcomes}")
-        self.assertEqual(sum(status == 200 and action == "check_in"
+            if expected_action == "check_in":
+                self.assertIsNone(getattr(rows[0], checkout_column),
+                                  f"Duplicate scan must not check out; outcomes: {outcomes}")
+            else:
+                self.assertIsNotNone(getattr(rows[0], checkout_column),
+                                     f"Visit must close; outcomes: {outcomes}")
+        self.assertEqual(sum(status == 200 and action == expected_action
                              for status, action, _ in outcomes), 1, outcomes)
         self.assertEqual(sum(status in (403, 409)
                              for status, _, _ in outcomes), 1, outcomes)
@@ -1458,6 +1475,51 @@ class UniTrackTests(unittest.TestCase):
 
         self._ut003_concurrent_scan_entry(credential, VisitorAccessLog,
                                          VisitorAccessLog.pass_id, pid, "checked_out_at")
+
+    def test_ut003_concurrent_permanent_checkout_closes_once(self):
+        from app.models.user_model import User
+        from app.models.access_log_model import AccessLog
+        from app.services.permanent_credential_service import permanent_credential_for_user
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            user = User(username="UT003CheckoutMember", email="ut003-checkout@example.test",
+                        first_name="Checkout", last_name="Member", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash="not-used-in-this-test")
+            self.db.session.add(user)
+            self.db.session.commit()
+            credential, _ = permanent_credential_for_user(user)
+            uid = user.id
+            entry_time = campus_now() - timedelta(minutes=1)
+            self.db.session.add(AccessLog(student_id=uid, access_date=entry_time.date(),
+                                          check_in_time=entry_time, access_status="checked_in",
+                                          access_method="qr"))
+            self.db.session.commit()
+        self._ut003_concurrent_scan_entry(credential, AccessLog, AccessLog.student_id,
+                                         uid, "check_out_time", expected_action="check_out")
+
+    def test_ut003_concurrent_visitor_checkout_closes_once(self):
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorAccessLog
+        from app.services.visitor_access_service import issue_visitor_pass, visitor_token
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            admin = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            now = campus_now()
+            visitor_pass = issue_visitor_pass(admin, "UT003 Checkout Guest", "Regression test",
+                                               (now - timedelta(minutes=5)).isoformat(),
+                                               (now + timedelta(hours=1)).isoformat())
+            credential = visitor_token(visitor_pass)
+            pid = visitor_pass.id
+            self.db.session.add(VisitorAccessLog(pass_id=pid,
+                                                checked_in_at=now - timedelta(minutes=1)))
+            self.db.session.commit()
+        self._ut003_concurrent_scan_entry(credential, VisitorAccessLog,
+                                         VisitorAccessLog.pass_id, pid, "checked_out_at",
+                                         expected_action="check_out")
 
     def test_immediate_duplicate_scan_never_checks_out(self):
         from app.models.user_model import User

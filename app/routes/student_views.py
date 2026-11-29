@@ -964,16 +964,22 @@ def process_access_scan_qr_text(qr_text, *, allow_student_self_scan=False):
     )
     if is_permanent_credential(qr_text):
         try:
-            permanent_user, _credential = resolve_permanent_credential(qr_text)
+            from app.services.access_log_service import (
+                get_latest_access_log_for_user, get_current_system_datetime, lock_member_access,
+            )
+            received_at = get_current_system_datetime()
+            permanent_user, credential = resolve_permanent_credential(qr_text)
             if self_service and permanent_user.id != current_user.id:
                 raise ValueError("Este código pertenece a otra cuenta.")
+            lock_member_access(permanent_user.id)
+            # Recheck the signed credential after waiting for the member lock.
+            db.session.expire(credential)
+            permanent_user, _credential = resolve_permanent_credential(qr_text)
             open_entry = get_open_access_log_for_student(permanent_user.id)
-            from app.services.access_log_service import get_latest_access_log_for_user
             latest = get_latest_access_log_for_user(permanent_user.id)
-            from app.services.access_log_service import get_current_system_datetime
-            now = get_current_system_datetime()
             if open_entry is not None:
-                if (now - open_entry.check_in_time).total_seconds() < 2:
+                if (received_at - open_entry.check_in_time).total_seconds() < 2:
+                    db.session.rollback()
                     return {"success": False,
                             "message": "Entrada ya registrada; espera antes de marcar la salida.",
                             "processed_at": _server_now_iso()}, 409
@@ -984,8 +990,9 @@ def process_access_scan_qr_text(qr_text, *, allow_student_self_scan=False):
                 action = "check_out"
             else:
                 if latest is not None and latest.check_out_time is not None and (
-                    now - latest.check_out_time
+                    received_at - latest.check_out_time
                 ).total_seconds() < 2:
+                    db.session.rollback()
                     return {"success": False,
                             "message": "Salida ya registrada; espera antes de una nueva entrada.",
                             "processed_at": _server_now_iso()}, 409

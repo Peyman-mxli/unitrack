@@ -124,31 +124,54 @@ def resolve_visitor_pass(text):
 
 def scan_visitor(text):
     """Only called by the authenticated operator scanner."""
-    item = resolve_visitor_pass(text)
-    now = campus_now()
-    open_log = db.session.execute(db.select(VisitorAccessLog).where(
-        VisitorAccessLog.pass_id == item.id, VisitorAccessLog.checked_out_at.is_(None)
-    ).order_by(VisitorAccessLog.id.desc())).scalars().first()
-    if open_log:
-        if (now - open_log.checked_in_at).total_seconds() < 2:
-            raise ValueError("Entry recorded. Wait before recording an exit.")
-        open_log.checked_out_at = now
-        action = "check_out"
-        event = open_log
-    else:
-        if item.revoked_at is not None:
-            raise ValueError("This visitor permission was revoked.")
-        if not item.starts_at <= now < item.expires_at:
-            raise ValueError("Visitor permission is not active at this date/time.")
-        latest = db.session.execute(db.select(VisitorAccessLog).where(
-            VisitorAccessLog.pass_id == item.id
-        ).order_by(VisitorAccessLog.id.desc())).scalars().first()
-        if latest and latest.checked_out_at and (now - latest.checked_out_at).total_seconds() < 2:
-            raise ValueError("Exit recorded. Wait before recording a new entry.")
-        event = VisitorAccessLog(pass_id=item.id, checked_in_at=now)
-        db.session.add(event)
-        action = "check_in"
-    db.session.commit()
+    from sqlalchemy import update
+    received_at = campus_now()
+    try:
+        item = resolve_visitor_pass(text)
+        # A no-op write locks the existing pass even on SQLite.
+        changed = db.session.execute(
+            update(VisitorPass).where(VisitorPass.id == item.id)
+            .values(nonce=VisitorPass.nonce).execution_options(synchronize_session=False)
+        )
+        if changed.rowcount != 1:
+            raise ValueError("Visitor permission is unavailable.")
+        db.session.refresh(item)
+        item = resolve_visitor_pass(text)
+        now = campus_now()
+        open_log = db.session.execute(db.select(VisitorAccessLog).where(
+            VisitorAccessLog.pass_id == item.id, VisitorAccessLog.checked_out_at.is_(None)
+        ).order_by(VisitorAccessLog.id.desc()).execution_options(populate_existing=True)).scalars().first()
+        if open_log:
+            if (received_at - open_log.checked_in_at).total_seconds() < 2:
+                raise ValueError("Entry recorded. Wait before recording an exit.")
+            changed = db.session.execute(
+                update(VisitorAccessLog).where(
+                    VisitorAccessLog.id == open_log.id,
+                    VisitorAccessLog.checked_out_at.is_(None),
+                ).values(checked_out_at=now).execution_options(synchronize_session=False)
+            )
+            if changed.rowcount != 1:
+                raise ValueError("This visitor entry has already been closed.")
+            db.session.refresh(open_log)
+            action = "check_out"
+            event = open_log
+        else:
+            if item.revoked_at is not None:
+                raise ValueError("This visitor permission was revoked.")
+            if not item.starts_at <= now < item.expires_at:
+                raise ValueError("Visitor permission is not active at this date/time.")
+            latest = db.session.execute(db.select(VisitorAccessLog).where(
+                VisitorAccessLog.pass_id == item.id
+            ).order_by(VisitorAccessLog.id.desc()).execution_options(populate_existing=True)).scalars().first()
+            if latest and latest.checked_out_at and (received_at - latest.checked_out_at).total_seconds() < 2:
+                raise ValueError("Exit recorded. Wait before recording a new entry.")
+            event = VisitorAccessLog(pass_id=item.id, checked_in_at=now)
+            db.session.add(event)
+            action = "check_in"
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     return {
         "success": True, "action": action, "user_name": item.full_name,
         "role": "visitante", "username": item.email or "Invitado",
