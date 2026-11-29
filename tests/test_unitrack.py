@@ -2438,7 +2438,6 @@ class UniTrackTests(unittest.TestCase):
 
     def test_visitor_approval_rolls_back_pass_and_request_on_failure(self):
         """An approval failure must never leave a usable, partially issued pass."""
-        from unittest.mock import patch
         from sqlalchemy import event
         from app.models.user_model import User
         from app.models.visitor_access_model import VisitorRequest, VisitorPass
@@ -2476,9 +2475,12 @@ class UniTrackTests(unittest.TestCase):
                     review_visitor_request(rid, admin, True)
             finally:
                 event.remove(VisitorRequest, "before_update", fail_status_write)
-                self.db.session.rollback()
 
-            self.assertEqual(self.db.session.get(VisitorRequest, rid).status, "pending")
+            # The service itself must leave the session usable after rollback.
+            saved = self.db.session.get(VisitorRequest, rid)
+            self.assertEqual(saved.status, "pending")
+            self.assertIsNone(saved.reviewed_by)
+            self.assertIsNone(saved.reviewed_at)
             count = self.db.session.execute(self.db.select(self.db.func.count(VisitorPass.id))
                 .where(VisitorPass.linked_user_id == uid)).scalar_one()
             self.assertEqual(count, 0, "Approval failure left a committed visitor pass")
@@ -2493,6 +2495,109 @@ class UniTrackTests(unittest.TestCase):
             count = self.db.session.execute(self.db.select(self.db.func.count(VisitorPass.id))
                 .where(VisitorPass.linked_user_id == uid)).scalar_one()
             self.assertEqual(count, 1)
+
+    def test_visitor_approval_concurrent_reviews_issue_one_pass(self):
+        """Two independent sessions reviewing one request must not issue two passes."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorRequest, VisitorPass
+        from app.services.visitor_access_service import (
+            request_visitor_access, review_visitor_request,
+        )
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            visitor = User(username="ConcurrentApprovalVisitor",
+                email="concurrent-approval@example.test", first_name="Concurrent",
+                last_name="Visitor", phone="0000000000", role="visitante",
+                language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(visitor)
+            self.db.session.commit()
+            uid = visitor.id
+            admin = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            admin_id = admin.id
+            now = campus_now()
+            request_row = request_visitor_access(visitor, "Concurrent approval test",
+                now.isoformat(timespec="seconds"),
+                (now + timedelta(hours=24)).isoformat(timespec="seconds"))
+            rid = request_row.id
+
+        barrier = Barrier(2)
+
+        def review():
+            with self.app.app_context():
+                admin = self.db.session.get(User, admin_id)
+                # Preload pending state to exercise a stale identity-map entry.
+                pending = self.db.session.get(VisitorRequest, rid)
+                if pending.status != "pending":
+                    raise AssertionError("Expected a pending request")
+                barrier.wait(timeout=10)
+                try:
+                    review_visitor_request(rid, admin, True)
+                    return "approved"
+                except ValueError as exc:
+                    if "already reviewed" not in str(exc):
+                        raise
+                    return "already-reviewed"
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [executor.submit(review) for _ in range(2)]
+            outcomes = [future.result(timeout=20) for future in futures]
+        self.assertCountEqual(outcomes, ["approved", "already-reviewed"])
+        with self.app.app_context():
+            saved = self.db.session.get(VisitorRequest, rid)
+            self.assertEqual(saved.status, "approved")
+            self.assertEqual(saved.reviewed_by, admin_id)
+            self.assertEqual(self.db.session.execute(
+                self.db.select(self.db.func.count(VisitorPass.id))
+                .where(VisitorPass.linked_user_id == uid)).scalar_one(), 1)
+
+    def test_visitor_approval_rejection_and_invalid_decision(self):
+        """Rejecting a request never issues a pass; invalid decisions do not review it."""
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorRequest, VisitorPass
+        from app.services.visitor_access_service import request_visitor_access
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            visitor = User(username="RejectedApprovalVisitor",
+                email="rejected-approval@example.test", first_name="Rejected",
+                last_name="Visitor", phone="0000000000", role="visitante",
+                language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(visitor)
+            self.db.session.commit()
+            uid = visitor.id
+            now = campus_now()
+            request_row = request_visitor_access(visitor, "Rejection test",
+                now.isoformat(timespec="seconds"),
+                (now + timedelta(hours=24)).isoformat(timespec="seconds"))
+            rid = request_row.id
+
+        client = self._signed_in_client("Admin")
+        with client.get("/credentials/manage") as page:
+            self.assertEqual(page.status_code, 200)
+            match = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+            self.assertIsNotNone(match)
+            csrf = match.group(1).decode()
+        url = f"/credentials/visitor-request/{rid}/review"
+        with client.post(url, data={"csrf_token": csrf, "decision": "invalid"}) as response:
+            self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(self.db.session.get(VisitorRequest, rid).status, "pending")
+        with client.post(url, data={"csrf_token": csrf, "decision": "reject"}) as response:
+            self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            saved = self.db.session.get(VisitorRequest, rid)
+            self.assertEqual(saved.status, "rejected")
+            self.assertIsNotNone(saved.reviewed_by)
+            self.assertIsNotNone(saved.reviewed_at)
+            self.assertEqual(self.db.session.execute(
+                self.db.select(self.db.func.count(VisitorPass.id))
+                .where(VisitorPass.linked_user_id == uid)).scalar_one(), 0)
 
     def test_registered_visitor_account_requires_admin_permission(self):
         from werkzeug.security import generate_password_hash

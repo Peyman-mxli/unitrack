@@ -543,15 +543,25 @@ def visitor_request():
 def visitor_approval(request_id):
     if not _admin():
         abort(403)
+    decision = request.form.get("decision")
+    if decision not in {"approve", "reject"}:
+        flash("Selecciona Aprobar o Rechazar.", "error")
+        return redirect(url_for("credential.manage"))
     try:
         review_visitor_request(
-            request_id, current_user, request.form.get("decision") == "approve",
+            request_id, current_user, decision == "approve",
             start=request.form.get("starts_at") or None,
             end=request.form.get("expires_at") or None,
         )
         flash("Solicitud de visitante revisada.", "success")
     except ValueError as exc:
+        db.session.rollback()
         flash(str(exc), "error")
+    except Exception:
+        db.session.rollback()
+        from flask import current_app
+        current_app.logger.exception("Visitor request approval failed")
+        flash("No fue posible revisar la solicitud. Intenta de nuevo.", "error")
     return redirect(url_for("credential.manage"))
 
 
