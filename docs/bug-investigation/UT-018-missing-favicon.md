@@ -5,7 +5,7 @@
 **Owner:** Peyman Miyandashti — UniTrack developer  
 **Recorded:** 29 November 2026  
 **Priority:** Low  
-**Status:** Fix implemented in repository; CI and local browser verification pending.
+**Status:** Fix implemented; Linux targeted CI passed; local browser verification pending.
 
 ## What I found
 
@@ -52,3 +52,7 @@ I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The h
 ## Implementation — 29 November 2026
 
 I added an explicit PNG favicon link to the public landing and shared role/authentication templates, and a fixed `/favicon.ico` route serving the existing public UniTrack PNG. Only this public icon endpoint is treated like static assets by the session/presence guards. No credential, user or database data is exposed. Added `test_public_favicon_and_logo_are_served`, asserting HTTP 200, PNG content type, PNG signature and the bilingual homepage's favicon declaration. Verification in CI and a fresh local browser is pending. The original screenshot showed the generic globe; the after-fix screenshot has not yet been supplied.
+
+## Automated verification — 29 November 2026
+
+The [Linux CI job](https://github.com/Peyman-mxli/unitrack/actions/runs/46254566719/job/141320150755) for commit `8cade658406cfab4878194b6f79bae5fa0b7f10e` explicitly passed `test_public_favicon_and_logo_are_served`; all 83 tests passed. The Windows job still fails on the unrelated existing photograph cleanup issue UT-002. Local browser verification of the updated favicon remains pending.

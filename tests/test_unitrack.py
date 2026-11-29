@@ -1000,6 +1000,14 @@ class UniTrackTests(unittest.TestCase):
             for text in expected:
                 self.assertIn(text, html)
 
+    def test_public_campus_background_image_is_served(self):
+        """Verify the campus hero JPEG exists and is served as an actual image."""
+        client = self.app.test_client()
+        with client.get("/static/img/upbc-campus-enhanced.jpg") as response:
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "image/jpeg")
+            self.assertTrue(response.get_data().startswith(bytes.fromhex("ffd8ff")))
+
     def test_public_favicon_and_logo_are_served(self):
         """Browser favicon and declared public logo must resolve to PNG data."""
         client = self.app.test_client()

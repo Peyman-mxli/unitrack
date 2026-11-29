@@ -5,7 +5,7 @@
 **Owner:** Peyman Miyandashti — UniTrack developer  
 **Recorded:** 29 November 2026  
 **Priority:** Medium (visual/functional defect)  
-**Status:** Reproduced locally and corroborated by repository inspection; fix pending.
+**Status:** Asset restored in GitHub and verified visually locally; new regression test pending CI.
 
 ## What I found
 
@@ -59,3 +59,7 @@ The binary asset still needs to be copied into the local static image directory 
 ## After-fix local visual verification — 29 November 2026
 
 I installed the approved JPEG in the local static image directory and refreshed the homepage. The supplied screenshot at 02:50 campus time shows the enhanced campus background behind the existing purple overlay, with the main text, navigation and role panel intact. Local visual acceptance is passed for the Spanish desktop homepage. The generic browser-tab icon remains a separate finding (UT-018). The GitHub tree still lacks the JPEG; publication of the asset, HTTP response regression testing, bilingual/mobile verification and final closure remain pending. No remote fix commit is claimed yet.
+
+## Repository asset verified — 29 November 2026
+
+The approved JPEG is now present in `app/static/img/upbc-campus-enhanced.jpg` on main, uploaded in [commit 456b9d8](https://github.com/Peyman-mxli/unitrack/commit/456b9d81d9d033798c50168cfe83e105e429ba0a). The Git tree reports 512,856 bytes and blob SHA `8dcc05abf868e1b55990397e53b155a1215ef6e7`; fetching the base64 representation confirms the JPEG signature. The desktop Spanish homepage already passed local visual acceptance. I added a regression test that requests the actual JPEG, checks its status, MIME type and signature, and closes the response. The new test has not yet been run; full closure awaits its CI result and optional bilingual/mobile visual checks. Screenshot binary uploads remain pending.

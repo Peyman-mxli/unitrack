@@ -26,8 +26,8 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-014](UT-014-account-deletion-integrity.md) | Incomplete account deletion dependency handling | High | Source-confirmed incomplete dependency coverage; database reproduction pending |
 | [UT-015](UT-015-notice-read-concurrency.md) | Concurrent notice read receipts | Medium | Source-supported concurrency risk; regression pending |
 | [UT-016](UT-016-remember-me-session.md) | Remember-me behavior conflicts with password-bound session enforcement | Medium | Source-confirmed conflicting behavior; browser reproduction pending |
-| [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Local visual correction verified; GitHub asset and regression pending |
-| [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Fix implemented; CI and local browser verification pending |
+| [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Asset restored in GitHub and local visual correction verified; new regression pending |
+| [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Fix implemented; Linux targeted CI passed; local browser verification pending |
 
 **16 current findings documented: 7 high, 7 medium, 2 low. These remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
 
