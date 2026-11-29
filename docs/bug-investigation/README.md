@@ -13,7 +13,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | ID | Finding | Priority | Evidence / status |
 |---|---|---|---|
 | [UT-001](UT-001-role-change-qr.md) | QR credential mismatch after role change | High | Confirmed by source review; runtime regression pending |
-| [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Reproduced in GitHub Actions; fix pending |
+| [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Local reproduction confirmed; response lifecycle correction awaiting verification |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Source-supported concurrency risk; reproduction pending |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Confirmed transaction boundary in source; failure injection pending |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Source-supported concurrency risk; reproduction pending |

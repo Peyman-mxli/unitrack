@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Reproduced in GitHub Actions; fix pending
+- **Status:** Reproduced locally; test response lifecycle correction implemented, verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -33,8 +33,8 @@ Run the named regression on Windows PowerShell 5.1 and the full Windows updater 
 ## Resolution record
 
 - [x] Investigation recorded
-- [ ] Reproduce or confirm with the relevant regression test
-- [ ] Implement and review the fix
+- [x] Reproduce or confirm with the relevant regression test
+- [x] Implement and review the test response lifecycle correction
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
@@ -51,3 +51,7 @@ Run the named regression on Windows PowerShell 5.1 and the full Windows updater 
 ## Follow-up CI evidence — 29 November 2026
 
 The [latest Windows job](https://github.com/Peyman-mxli/unitrack/actions/runs/46248878876/job/141302258036) again reported WinError 32 and one failure among 82 tests. The [Linux integration job](https://github.com/Peyman-mxli/unitrack/actions/runs/46248878876/job/141302257774) passed all 82 tests. The issue remains open; no fix is claimed.
+
+## Local reproduction and response-lifecycle correction — 29 November 2026
+
+On local Windows Python 3.11, the isolated visitor-photo regression failed after 3.047 seconds. `delete_profile_photo` raised WinError 32, the old-photo absence assertion failed, and unittest reported `ResourceWarning: unclosed file <_io.BufferedReader ...>` for the same test-generated visitor portrait. Inspection shows the test retained the `send_file` response while requesting replacement. The account-photo regression also retained a file response. I changed the relevant test-client requests to context managers so responses close before replacement or cleanup, including the legacy portrait, public logo and visitor QR responses. I retained the old-photo deletion and authorization assertions and added assertions that test-only cleanup actually removes the stored portraits. No production route, deletion policy or authorization logic was changed. This addresses the identified test lifecycle defect; production concurrent reads and durable deferred cleanup remain unverified and should be evaluated separately if needed. Local rerun and cross-platform CI are pending.

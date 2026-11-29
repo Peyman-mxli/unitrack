@@ -729,14 +729,15 @@ class UniTrackTests(unittest.TestCase):
                 anonymous.get("/static/img/profiles/something.jpg").status_code,
                 403,
             )
-            self.assertEqual(anonymous.get("/static/img/unitrack_logo.png").status_code, 200)
+            with anonymous.get("/static/img/unitrack_logo.png") as logo_response:
+                self.assertEqual(logo_response.status_code, 200)
 
             student_client = self._signed_in_client("StudentA")
-            photo = student_client.get("/account/profile-photo")
-            self.assertEqual(photo.status_code, 200)
-            self.assertEqual(photo.mimetype, "image/jpeg")
-            self.assertIn("no-store", photo.headers.get("Cache-Control", ""))
-            self.assertEqual(photo.data[:3], b"\xff\xd8\xff")
+            with student_client.get("/account/profile-photo") as photo:
+                self.assertEqual(photo.status_code, 200)
+                self.assertEqual(photo.mimetype, "image/jpeg")
+                self.assertIn("no-store", photo.headers.get("Cache-Control", ""))
+                self.assertEqual(photo.data[:3], b"\xff\xd8\xff")
             self.assertEqual(
                 student_client.get("/static/uploads/profile_photos/something.jpg").status_code,
                 403,
@@ -760,7 +761,8 @@ class UniTrackTests(unittest.TestCase):
                 ).scalar_one()
                 student.photo_path = legacy_path
                 self.db.session.commit()
-            self.assertEqual(student_client.get("/account/profile-photo").status_code, 200)
+            with student_client.get("/account/profile-photo") as legacy_response:
+                self.assertEqual(legacy_response.status_code, 200)
             self.assertEqual(
                 anonymous.get("/static/" + legacy_path).status_code, 403
             )
@@ -772,6 +774,8 @@ class UniTrackTests(unittest.TestCase):
                 student.photo_path = student_previous
                 self.db.session.commit()
                 delete_profile_photo(saved_path)
+                if saved_path:
+                    self.assertFalse((Path(self.app.root_path).parent / saved_path).exists())
             if legacy_path:
                 (Path(self.app.static_folder) / legacy_path).unlink(missing_ok=True)
 
@@ -2214,15 +2218,15 @@ class UniTrackTests(unittest.TestCase):
         self.assertIn(f"/credentials/visitor-photo/{pass_id}".encode(), list_page.data)
         self.assertIn(f"/credentials/visitor-qr/{pass_id}".encode(), list_page.data)
 
-        image_response = admin.get(f"/credentials/visitor-photo/{pass_id}")
-        self.assertEqual(image_response.status_code, 200)
-        self.assertEqual(image_response.mimetype, "image/jpeg")
-        self.assertIn("no-store", image_response.headers.get("Cache-Control", ""))
-        self.assertTrue(image_response.data.startswith(b"\xff\xd8"))
-        qr_response = admin.get(f"/credentials/visitor-qr/{pass_id}")
-        self.assertEqual(qr_response.status_code, 200)
-        self.assertEqual(qr_response.mimetype, "image/png")
-        self.assertTrue(qr_response.data.startswith(b"\x89PNG"))
+        with admin.get(f"/credentials/visitor-photo/{pass_id}") as image_response:
+            self.assertEqual(image_response.status_code, 200)
+            self.assertEqual(image_response.mimetype, "image/jpeg")
+            self.assertIn("no-store", image_response.headers.get("Cache-Control", ""))
+            self.assertTrue(image_response.data.startswith(b"\xff\xd8"))
+        with admin.get(f"/credentials/visitor-qr/{pass_id}") as qr_response:
+            self.assertEqual(qr_response.status_code, 200)
+            self.assertEqual(qr_response.mimetype, "image/png")
+            self.assertTrue(qr_response.data.startswith(b"\x89PNG"))
 
         non_admin = self._signed_in_client("StudentA")
         self.assertEqual(non_admin.get(f"/credentials/visitor-photo/{pass_id}").status_code, 403)
@@ -2254,6 +2258,7 @@ class UniTrackTests(unittest.TestCase):
             self.assertEqual(self.db.session.get(VisitorPassPhoto, pass_id).photo_path, second_path)
             # Cleanup this test-only image (the test DB itself is isolated).
             delete_profile_photo(second_path)
+            self.assertFalse((Path(self.app.root_path).parent / second_path).exists())
 
     def test_admin_guest_pass_expiry_and_visitor_history(self):
         """Admin can create a non-account visitor pass; expired QR blocks reentry."""
