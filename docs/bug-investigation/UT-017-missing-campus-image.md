@@ -49,3 +49,9 @@ Open the homepage in Spanish and English. Confirm the image is visible, request 
 ## Before-fix visual evidence — 29 November 2026
 
 I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The hero shows the purple fallback gradient without the intended campus photograph; the browser tab displays a generic globe icon. These observations corroborate the previously recorded HTTP 404 responses. The page itself renders normally. A privacy-cropped screenshot was prepared for the repository; binary attachment upload is pending. Intended evidence path: `docs/bug-investigation/evidence/UT-017-UT-018-before-fix.png`. No fix or after-fix verification is claimed.
+
+## Replacement asset preparation — 29 November 2026
+
+I selected a user-supplied campus image and approved an AI-enhanced version with improved landscaping. The enhanced image is an illustrative depiction, not an unaltered documentary photograph. I prepared a valid progressive JPEG (1665 × 945 pixels, 512856 bytes) named `upbc-campus-enhanced.jpg`. The existing hero template already references `app/static/img/upbc-campus-enhanced.jpg`, and its CSS already positions the image behind a purple gradient overlay; no layout changes are required for this restoration.
+
+The binary asset still needs to be copied into the local static image directory and uploaded to the corresponding GitHub path. The available connector does not accept local binary file references directly. I will verify that the image returns HTTP 200 and capture the after-fix homepage before marking this issue resolved. Publication rights for the source photo should be confirmed.
