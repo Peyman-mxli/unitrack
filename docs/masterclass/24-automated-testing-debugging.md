@@ -67,4 +67,8 @@ Continue with the [automated testing guide and real source code](../testing/READ
 
 ## Latest local verification — 29 November 2026
 
-The immutable-role branch passes 86 tests locally (39.925 s). [New regression tests and results](../testing/2026-11-29-immutable-roles.md). CI/merge pending. The 84-test result above is the prior baseline.
+The immutable-role branch passes 86 tests locally (39.925 s). [New regression tests and results](../testing/2026-11-29-immutable-roles.md). PR CI passed; merged. The 84-test result above is the prior baseline.
+
+## Cross-platform verification and integration — 29 November 2026
+
+[Pull request #3](https://github.com/Peyman-mxli/unitrack/pull/3) passed all checks at revision `830a899`: [Linux](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573032) ran 86 tests in 16.821 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573195) ran 86 tests in 50.496 s and two additional 84-test runs (48.117 s, 47.652 s), all OK. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620940) succeeded. Merged into main at [028cc59](https://github.com/Peyman-mxli/unitrack/commit/028cc59e416aa07aec0a676aba854901c15a27dc). Local Windows previously passed 86/86 in 39.925 s. UT-001 is resolved under the approved application-level immutable-role policy. Direct database/bulk writes, reversible deactivation, distinct registration identifiers, temporary visitor-pass retirement and privileged provisioning remain limitations/follow-up concerns. Post-merge workflow results are not yet recorded.

@@ -12,7 +12,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 
 | ID | Finding | Priority | Evidence / status |
 |---|---|---|---|
-| [UT-001](UT-001-role-change-qr.md) | QR credential mismatch after role change | High | Local 86/86 passed; PR CI pending |
+| [UT-001](UT-001-role-change-qr.md) | Immutable roles / credential consistency | High | Resolved; immutable roles, 86/86 local and PR CI, merged |
 | [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Source-supported concurrency risk; reproduction pending |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Confirmed transaction boundary in source; failure injection pending |
@@ -29,7 +29,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Resolved; local visual/HTTP and Linux/Windows regression passed |
 | [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Resolved; local HTTP, browser visual and Linux/Windows regression passed |
 
-**16 current findings documented: 7 high, 7 medium, 2 low at initial assessment; 3 are now resolved and 13 remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
+**16 current findings documented: 7 high, 7 medium, 2 low at initial assessment; 4 are now resolved and 12 remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
 
 ## Historical corrections — implemented and verified in CI
 
@@ -38,7 +38,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-012](UT-012-password-hashing.md) | Explicit salted scrypt hashing and exact password preservation | [5 November fix](https://github.com/Peyman-mxli/unitrack/commit/57118af64983abd4e6e08f4bb467792c2f75a276); targeted test passed; historical plaintext storage not proven |
 | [UT-013](UT-013-password-reuse.md) | Per-account password history and reuse prevention | [7 November fix](https://github.com/Peyman-mxli/unitrack/commit/0f5b391763f65d6a2b6e91c96c95955cb16655f7); targeted test passed |
 
-**Total journal records: 18 (13 open findings, 3 resolved findings UT-002, UT-017 and UT-018, and 2 historical improvements).** Local database verification remains separate.
+**Total journal records: 18 (12 open findings, 4 resolved findings UT-001, UT-002, UT-017 and UT-018, and 2 historical improvements).** Local database verification remains separate.
 
 ## Verified CI evidence
 
@@ -67,4 +67,8 @@ I reran the previously failing visitor-photo test locally: before the correction
 
 ## Verified local results — 29 November 2026
 
-The immutable-role implementation [fd63fe3](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) passed both targeted tests in 7.149 seconds and the full Windows suite (86/86 in 39.925 seconds). No failures or errors. Four static-file ResourceWarnings and SMTP configuration/fallback diagnostics remain. CI and integration into main are pending. No sensitive values are published. See [actual tests and results](../testing/2026-11-29-immutable-roles.md).
+The immutable-role implementation [fd63fe3](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) passed both targeted tests in 7.149 seconds and the full Windows suite (86/86 in 39.925 seconds). No failures or errors. Four static-file ResourceWarnings and SMTP configuration/fallback diagnostics remain. PR CI passed; merged into main. No sensitive values are published. See [actual tests and results](../testing/2026-11-29-immutable-roles.md).
+
+## Cross-platform verification and integration — 29 November 2026
+
+[Pull request #3](https://github.com/Peyman-mxli/unitrack/pull/3) passed all checks at revision `830a899`: [Linux](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573032) ran 86 tests in 16.821 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573195) ran 86 tests in 50.496 s and two additional 84-test runs (48.117 s, 47.652 s), all OK. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620940) succeeded. Merged into main at [028cc59](https://github.com/Peyman-mxli/unitrack/commit/028cc59e416aa07aec0a676aba854901c15a27dc). Local Windows previously passed 86/86 in 39.925 s. UT-001 is resolved under the approved application-level immutable-role policy. Direct database/bulk writes, reversible deactivation, distinct registration identifiers, temporary visitor-pass retirement and privileged provisioning remain limitations/follow-up concerns. Post-merge workflow results are not yet recorded.

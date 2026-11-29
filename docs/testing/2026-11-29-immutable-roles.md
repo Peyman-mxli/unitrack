@@ -179,7 +179,7 @@ These methods belong in UniTrackTests and rely on its isolated fixtures.
 
 ## Coverage and limitations
 
-The tests check all five authenticated roles against legacy GET/POST role changes, form and JSON role injection on administrator profile edits, removal of UI controls, unchanged role and credentials, the SQLAlchemy attribute guard, deactivation, old-code denial, and separate new identity creation at model level. Existing registration and approved QR rotation regressions also passed. This does not prove resistance to direct database-owner writes or ORM bulk SQL updates. Four static-file ResourceWarnings and email configuration/fallback diagnostics remain. Real SMTP delivery, temporary visitor-pass retirement, and irreversible account retirement are not verified. GitHub CI and merge pending.
+The tests check all five authenticated roles against legacy GET/POST role changes, form and JSON role injection on administrator profile edits, removal of UI controls, unchanged role and credentials, the SQLAlchemy attribute guard, deactivation, old-code denial, and separate new identity creation at model level. Existing registration and approved QR rotation regressions also passed. This does not prove resistance to direct database-owner writes or ORM bulk SQL updates. Four static-file ResourceWarnings and email configuration/fallback diagnostics remain. Real SMTP delivery, temporary visitor-pass retirement, and irreversible account retirement are not verified. GitHub PR CI passed and merged.
 
 ## Complete test inventory
 
@@ -271,3 +271,7 @@ All 86 test methods passed in the supplied Windows run.
 84. `test_valid_signed_qr_operator_scan_creates_one_access_event` — PASS
 85. `test_visitor_movements_appear_in_unified_admin_campus_history` — PASS
 86. `test_visitor_photo_upload_private_credential_and_existing_pass_update` — PASS
+
+## Cross-platform verification and integration — 29 November 2026
+
+[Pull request #3](https://github.com/Peyman-mxli/unitrack/pull/3) passed all checks at revision `830a899`: [Linux](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573032) ran 86 tests in 16.821 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573195) ran 86 tests in 50.496 s and two additional 84-test runs (48.117 s, 47.652 s), all OK. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620940) succeeded. Merged into main at [028cc59](https://github.com/Peyman-mxli/unitrack/commit/028cc59e416aa07aec0a676aba854901c15a27dc). Local Windows previously passed 86/86 in 39.925 s. UT-001 is resolved under the approved application-level immutable-role policy. Direct database/bulk writes, reversible deactivation, distinct registration identifiers, temporary visitor-pass retirement and privileged provisioning remain limitations/follow-up concerns. Post-merge workflow results are not yet recorded.

@@ -123,4 +123,6 @@ En **Administrador → Credenciales y visitantes**, el formulario de emisión pe
 
 ## Actualización de seguridad — 29 de noviembre de 2026
 
-Los roles de las cuentas son inmutables, incluso para administradores. Se eliminó el control de cambio de rol y se bloqueó la ruta correspondiente. Para un cambio de función institucional se desactiva la cuenta anterior y se registra otra con el rol autorizado. Las cuentas con credenciales emitidas o historial protegido no pueden eliminarse mediante el flujo normal. La desactivación es reversible. Verificación local de la rama: 86 pruebas correctas en 39.925 s; integración y CI pendientes. [Código de pruebas y resultados](testing/2026-11-29-immutable-roles.md).
+Los roles de las cuentas son inmutables, incluso para administradores. Se eliminó el control de cambio de rol y se bloqueó la ruta correspondiente. Para un cambio de función institucional se desactiva la cuenta anterior y se registra otra con el rol autorizado. Las cuentas con credenciales emitidas o historial protegido no pueden eliminarse mediante el flujo normal. La desactivación es reversible. Verificación local de la rama: 86 pruebas correctas en 39.925 s; CI de la solicitud de cambios aprobado e integración en main completada. [Código de pruebas y resultados](testing/2026-11-29-immutable-roles.md).
+
+CI de la solicitud #3: Linux y Windows, 86 pruebas correctas; auditoría de seguridad aprobada. Integrado en main (`028cc59`). Las pruebas posteriores a la integración aún no se han registrado.
