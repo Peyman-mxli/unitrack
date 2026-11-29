@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed locally; 4/4 corrected regressions passed; full suite and CI pending
+- **Status:** Confirmed locally; 4/4 corrected regressions passed; full suite passed 93/93 in 52.582 s; CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -33,10 +33,10 @@ With synthetic accounts and an isolated database, test concurrent authorized ope
 - [x] Investigation recorded
 - [x] Reproduce or confirm with the relevant regression test
 - [x] Implement correction on investigation branch; verification pending
-- [ ] Verify regression and full relevant test suite
+- [x] Verify regression and full relevant test suite locally
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report on the investigation branch. **Verification:** Original reproduction confirmed; corrected local regressions 4/4 passed in 14.904 s; full suite and CI pending.
+**Fix:** Implemented alongside this report on the investigation branch. **Verification:** Original reproduction confirmed; corrected local regressions 4/4 passed in 14.904 s; full suite passed 93/93 in 52.582 s; CI pending.
 
 ## Affected source
 
@@ -73,7 +73,7 @@ I serialize permanent member scans by acquiring a database write lock on the exi
 
 I retained the two entry tests and added two overlapping checkout tests with synthetic existing visits. Tests require exactly one successful transition, one rejection and a single visit row with the correct open/closed state.
 
-I deferred a uniqueness constraint and historical duplicate cleanup pending a non-destructive data review. This is application-level serialization for the exercised permanent and visitor paths, not a global database invariant. Legacy temporary-token/opt-in legacy ID interactions, direct database writes, credential replacement/revocation/deactivation races and PostgreSQL isolation/lock behavior are unverified. The four corrected local regressions passed; full integration suite and CI remain pending.
+I deferred a uniqueness constraint and historical duplicate cleanup pending a non-destructive data review. This is application-level serialization for the exercised permanent and visitor paths, not a global database invariant. Legacy temporary-token/opt-in legacy ID interactions, direct database writes, credential replacement/revocation/deactivation races and PostgreSQL isolation/lock behavior are unverified. The four corrected local regressions passed; full integration suite passed; CI remains pending.
 
 ## Actual corrected Windows regression results — 29 November 2026
 
@@ -90,4 +90,11 @@ Ran 4 tests in 14.904s
 OK
 ```
 
-The tests demonstrate one successful transition and one controlled rejection for the two simultaneous requests, preserving a single visit row and the expected open or closed state in all four scenarios. The test barriers intentionally introduce bounded waits; the timing is not a production performance measurement. I have not yet run the full corrected integration suite, verified CI, or merged UT-003. Historical duplicate cleanup, database-level uniqueness and other database engines remain outside this evidence.
+The tests demonstrate one successful transition and one controlled rejection for the two simultaneous requests, preserving a single visit row and the expected open or closed state in all four scenarios. The test barriers intentionally introduce bounded waits; the timing is not a production performance measurement. I subsequently ran the full corrected integration suite as recorded below. CI and merge remain pending. Historical duplicate cleanup, database-level uniqueness and other database engines remain outside this evidence.
+
+
+## UT-003 — Full local concurrency verification
+
+I reproduced duplicate open visits for permanent university credentials and visitor passes (both original tests failed in 2.653 s, with two HTTP 200 responses and two rows per credential instead of one). At [b5533c9](https://github.com/Peyman-mxli/unitrack/commit/b5533c9f20fba61c786f8ae16f29856cee67d2bc), I serialized scan state transitions using transaction-scoped writes on the member/pass row, refreshed visit state, made checkout conditional on an open record, and preserved the two-second duplicate window using the request arrival timestamp. Corrected local Windows regressions passed 4/4 in 14.904 s; the full isolated SQLite integration suite passed 93/93 in 52.582 s at `af0cd8b` (documentation-only changes after the fix). PR CI and merge remain pending. No schema migration or historical record cleanup was performed. Database-level uniqueness, legacy credential concurrency, other database engines and races with credential replacement/revocation/deactivation remain unverified.
+
+[Actual implementation, test source and results](../testing/2026-11-29-concurrent-access-scans.md).
