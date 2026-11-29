@@ -76,3 +76,7 @@ At 01:56:40 and 01:56:56 campus time, the homepage returned 200 while /static/im
 ## Before-fix visual evidence — 29 November 2026
 
 I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The hero shows the purple fallback gradient without the intended campus photograph; the browser tab displays a generic globe icon. These observations corroborate the previously recorded HTTP 404 responses. The page itself renders normally. A privacy-cropped screenshot was prepared for the repository; binary attachment upload is pending. Intended evidence path: `docs/bug-investigation/evidence/UT-017-UT-018-before-fix.png`. No fix or after-fix verification is claimed.
+
+## After-fix local visual verification — 29 November 2026
+
+I installed the approved JPEG in the local static image directory and refreshed the homepage. The supplied screenshot at 02:50 campus time shows the enhanced campus background behind the existing purple overlay, with the main text, navigation and role panel intact. Local visual acceptance is passed for the Spanish desktop homepage. The generic browser-tab icon remains a separate finding (UT-018). The GitHub tree still lacks the JPEG; publication of the asset, HTTP response regression testing, bilingual/mobile verification and final closure remain pending. No remote fix commit is claimed yet.
