@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed locally; proposed correction implemented; verification pending
+- **Status:** Confirmed locally; corrected targeted regressions 6/6 passed; full suite and CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -36,7 +36,7 @@ Use a disposable account and controlled concurrent test requests. Assert the exp
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected tests pending.
+**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected local regressions passed 6/6 in 6.777 s; full suite and CI pending.
 
 ## Affected source
 
@@ -75,6 +75,25 @@ I use a transaction-scoped no-op UPDATE of the existing User row to serialize ac
 
 I also serialize successful login counter resets and email unlock consumption. A successful password verification cannot clear a competing active lock, and I recheck account activity and the verified password hash before finalizing authentication. Password hash verification remains outside the write lock. Email approval revalidates the current token and expiry after acquiring the account lock; a second approval must not consume the same token again. All mutation exceptions roll back. The five-attempt threshold, five-minute lock duration, 15-minute token expiry and existing POST/CSRF requirements are unchanged. No schema migration or production record changes are included.
 
-I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests and the full suite await execution; no successful result is claimed.
+I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests passed locally as recorded below; full suite and CI remain pending.
 
 The independent per-IP count-then-insert limiter remains a separate, source-supported concurrency risk requiring its own controlled reproduction and correction. PostgreSQL/other isolation modes, lock timeouts under production load, actual email delivery and races outside the tested account security paths remain unverified. Application-level transaction locking is not a global guarantee for unrestricted database writes.
+
+## Actual corrected Windows regression results — 29 November 2026
+
+I synchronized the investigation branch from `1e784e5` to [bbd1916](https://github.com/Peyman-mxli/unitrack/commit/bbd191613e24e3e79b42874c4a1b3f2c8baebb7b) and reran the targeted regression suite in my active Windows Python virtual environment. Relevant lines from my actual PowerShell output:
+
+```text
+test_ut005_concurrent_email_unlock_consumed_once ... ok
+test_ut005_concurrent_failures_preserve_both_increments ... ok
+test_ut005_concurrent_fifth_failure_notifies_once ... ok
+test_ut005_concurrent_first_failures_create_one_state ... ok
+test_ut005_correct_password_cannot_clear_concurrent_lock ... ok
+test_ut005_expired_lock_starts_fresh_counter ... ok
+
+Ran 6 tests in 6.777s
+
+OK
+```
+
+The original three defects no longer reproduce under these regression conditions. I also verified one-use email approval under overlapping calls, preservation of a competing active account lock after successful password verification, and a fresh failure counter after natural lock expiration. The tests exercise isolated SQLite with synthetic accounts and mocked notifications, not production traffic or actual SMTP delivery. I have not yet verified the full integration suite, GitHub CI, the independent per-IP limiter, or other database engines. No merge is claimed.
