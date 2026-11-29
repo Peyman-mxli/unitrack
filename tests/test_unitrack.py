@@ -333,6 +333,92 @@ class UniTrackTests(unittest.TestCase):
                 ))
                 self.db.session.commit()
 
+    def _ut005_concurrent_failed_logins(self, name, initial_count, expected_count,
+                                       expected_alerts):
+        """Exercise the actual authentication service with independent DB sessions."""
+        import hashlib
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, BrokenBarrierError
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.routes.auth_routes import authenticate_user
+        from app.utils.security import hash_password
+
+        with self.app.app_context():
+            user = User(username=name, email=name.lower() + "@example.test",
+                        first_name="Concurrency", last_name="Test",
+                        phone="0000000000", role="estudiante", language="es",
+                        is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            email = user.email
+            if initial_count is not None:
+                self.db.session.add(LoginSecurityState(user_id=uid,
+                                                       failed_attempts=initial_count))
+            self.db.session.commit()
+
+        start_gate = Barrier(2)
+        insert_gate = Barrier(2)
+        original_add = self.db.session.add
+
+        def overlap_add(instance, *args, **kwargs):
+            if isinstance(instance, LoginSecurityState) and instance.user_id == uid:
+                try:
+                    insert_gate.wait(timeout=3)
+                except BrokenBarrierError:
+                    # A future implementation may serialize creation first.
+                    pass
+            return original_add(instance, *args, **kwargs)
+
+        def reject(alias):
+            with self.app.app_context():
+                # Keep the initially read ORM object alive through the call,
+                # reproducing stale per-session state before either writes.
+                snapshot = self.db.session.get(LoginSecurityState, uid)
+                self.assertEqual(snapshot.failed_attempts if snapshot else None,
+                                 initial_count)
+                start_gate.wait(timeout=10)
+                user, error = authenticate_user(alias, "synthetic-wrong-password")
+                return user is None, error
+
+        with patch("app.routes.auth_routes.send_login_lock_alert") as alert:
+            with patch.object(self.db.session, "add", side_effect=overlap_add):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    futures = [pool.submit(reject, alias) for alias in (name, email)]
+                    outcomes = [future.result(timeout=20) for future in futures]
+            self.assertEqual(outcomes, [(True, "Invalid login credentials")] * 2)
+            with self.app.app_context():
+                state = self.db.session.get(LoginSecurityState, uid)
+                self.assertIsNotNone(state)
+                self.assertEqual(state.failed_attempts, expected_count,
+                                 "Concurrent failed attempts must not lose increments")
+                if expected_alerts:
+                    self.assertIsNotNone(state.locked_until)
+                    self.assertGreater(state.locked_until, datetime.utcnow())
+                    self.assertEqual(alert.call_count, expected_alerts,
+                                     "Only one committed lock transition may send an alert")
+                    token = alert.call_args.args[1]
+                    self.assertEqual(state.unlock_token_hash,
+                                     hashlib.sha256(token.encode("ascii")).hexdigest())
+                else:
+                    self.assertIsNone(state.locked_until)
+                    self.assertEqual(alert.call_count, 0)
+
+    def test_ut005_concurrent_first_failures_create_one_state(self):
+        """Concurrent first failures must create one row without losing attempts."""
+        self._ut005_concurrent_failed_logins("UT005FirstFailure", None, 2, 0)
+
+    def test_ut005_concurrent_failures_preserve_both_increments(self):
+        """Two bad attempts after one previous failure must count as three."""
+        self._ut005_concurrent_failed_logins("UT005LostIncrement", 1, 3, 0)
+
+    def test_ut005_concurrent_fifth_failure_notifies_once(self):
+        """Two failures at the lock threshold must send only one valid alert."""
+        self._ut005_concurrent_failed_logins("UT005LockTransition", 4, 5, 1)
+
     def test_password_history_rejects_previous_passwords_after_multiple_changes(self):
         """An account cannot revert to an earlier password, even via JSON API."""
         from unittest.mock import patch
