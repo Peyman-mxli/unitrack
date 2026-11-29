@@ -16,7 +16,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Resolved for reproduced scenarios; local and PR CI passed; merged |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Resolved; local and PR CI passed; merged |
-| [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Confirmed; account-level regressions 6/6 passed (6.777 s); full suite and CI pending; IP limiter unverified |
+| [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Account-level verified locally: 6/6 targeted, 99/99 full; IP limiter reproduction pending |
 | [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Conditional configuration risk; deployment not inspected |
 | [UT-007](UT-007-dashboard-statistics.md) | Dashboard visitor counts and cross-midnight exits | Medium | Confirmed query behavior; UI regression pending |
 | [UT-008](UT-008-password-history-performance.md) | Redundant password-history verification | Medium | Confirmed duplicated code path; performance not measured |

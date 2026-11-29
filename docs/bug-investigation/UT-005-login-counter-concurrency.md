@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed locally; corrected targeted regressions 6/6 passed; full suite and CI pending
+- **Status:** Account-level correction verified locally: 6/6 targeted and 99/99 full tests passed; IP limiter reproduction pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -36,7 +36,7 @@ Use a disposable account and controlled concurrent test requests. Assert the exp
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected local regressions passed 6/6 in 6.777 s; full suite and CI pending.
+**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected local regressions passed 6/6 in 6.777 s; full suite passed 99/99 in 57.152 s; IP limiter and CI pending.
 
 ## Affected source
 
@@ -75,7 +75,7 @@ I use a transaction-scoped no-op UPDATE of the existing User row to serialize ac
 
 I also serialize successful login counter resets and email unlock consumption. A successful password verification cannot clear a competing active lock, and I recheck account activity and the verified password hash before finalizing authentication. Password hash verification remains outside the write lock. Email approval revalidates the current token and expiry after acquiring the account lock; a second approval must not consume the same token again. All mutation exceptions roll back. The five-attempt threshold, five-minute lock duration, 15-minute token expiry and existing POST/CSRF requirements are unchanged. No schema migration or production record changes are included.
 
-I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests passed locally as recorded below; full suite and CI remain pending.
+I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests and the subsequent 99-test full suite passed locally as recorded below; IP limiter investigation and CI remain pending.
 
 The independent per-IP count-then-insert limiter remains a separate, source-supported concurrency risk requiring its own controlled reproduction and correction. PostgreSQL/other isolation modes, lock timeouts under production load, actual email delivery and races outside the tested account security paths remain unverified. Application-level transaction locking is not a global guarantee for unrestricted database writes.
 
@@ -96,4 +96,20 @@ Ran 6 tests in 6.777s
 OK
 ```
 
-The original three defects no longer reproduce under these regression conditions. I also verified one-use email approval under overlapping calls, preservation of a competing active account lock after successful password verification, and a fresh failure counter after natural lock expiration. The tests exercise isolated SQLite with synthetic accounts and mocked notifications, not production traffic or actual SMTP delivery. I have not yet verified the full integration suite, GitHub CI, the independent per-IP limiter, or other database engines. No merge is claimed.
+The original three defects no longer reproduce under these regression conditions. I also verified one-use email approval under overlapping calls, preservation of a competing active account lock after successful password verification, and a fresh failure counter after natural lock expiration. The tests exercise isolated SQLite with synthetic accounts and mocked notifications, not production traffic or actual SMTP delivery. I subsequently verified the full integration suite as recorded below. GitHub CI, the independent per-IP limiter and other database engines remain unverified. No merge is claimed.
+
+## Full local account-level integration verification — 29 November 2026
+
+The developer supplied the following final console summary after the corrected account-level suite:
+
+```text
+Ran 99 tests in 57.152s
+
+OK
+```
+
+All 99 tests passed. Only the final console summary was supplied, so I do not claim to have inspected the individual test lines, warning messages or the exact local Git revision for this run. The account-level changes are verified locally; the independent IP rate limiter remains open.
+
+## Separate IP limiter reproduction preparation
+
+I added a regression using the actual Flask login route and isolated SQLite database. It seeds a synthetic documentation-range IP's login-attempt history one request below the configured limit, then overlaps two independent test-client requests at the attempt-insert boundary. I assert exactly one admitted attempt and one HTTP 429 rejection, and verify the persisted count does not exceed the existing limit. A second independent IP is checked to ensure it is not rejected due to the first IP's history. No live endpoint, real account or production database is involved. The bounded synchronization wait allows a later serialized implementation to complete. I have not changed the limiter itself or claimed a reproduction outcome; this test awaits local execution.

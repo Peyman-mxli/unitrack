@@ -564,6 +564,67 @@ class UniTrackTests(unittest.TestCase):
             self.assertIsNone(state.unlock_token_hash)
             self.assertIsNone(state.unlock_expires_at)
 
+    def test_ut005_ip_login_limit_concurrent_requests(self):
+        """The existing per-IP login limit must hold across independent requests."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, BrokenBarrierError
+        from unittest.mock import patch
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.217"
+        independent_ip = "192.0.2.218"
+        limit = 12
+        with self.app.app_context():
+            self.db.session.execute(self.db.delete(AuthAttempt).where(
+                AuthAttempt.ip_address.in_([ip, independent_ip])))
+            now = datetime.utcnow()
+            for _ in range(limit - 1):
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="login", attempted_at=now))
+            self.db.session.commit()
+
+        start_gate = Barrier(2)
+        insert_gate = Barrier(2)
+        original_add = self.db.session.add
+
+        def overlap_insert(instance, *args, **kwargs):
+            if (isinstance(instance, AuthAttempt) and
+                    instance.ip_address == ip and instance.action == "login"):
+                try:
+                    insert_gate.wait(timeout=3)
+                except BrokenBarrierError:
+                    # A serialized implementation can reach this point once.
+                    pass
+            return original_add(instance, *args, **kwargs)
+
+        def request_login():
+            client = self.app.test_client()
+            start_gate.wait(timeout=10)
+            return client.post("/auth/login", json={
+                "login": "ut005-no-such-user@example.test",
+                "password": "synthetic-invalid-password",
+            }, environ_overrides={"REMOTE_ADDR": ip}).status_code
+
+        with patch.object(self.db.session, "add", side_effect=overlap_insert):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(request_login) for _ in range(2)]
+                outcomes = [future.result(timeout=20) for future in futures]
+
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip,
+                    AuthAttempt.action == "login")).scalar_one()
+        self.assertEqual(count, limit,
+                         f"IP limiter exceeded configured capacity: {outcomes}")
+        self.assertCountEqual(outcomes, [401, 429])
+
+        independent = self.app.test_client().post("/auth/login", json={
+            "login": "ut005-no-such-user@example.test",
+            "password": "synthetic-invalid-password",
+        }, environ_overrides={"REMOTE_ADDR": independent_ip})
+        self.assertEqual(independent.status_code, 401)
+
     def test_password_history_rejects_previous_passwords_after_multiple_changes(self):
         """An account cannot revert to an earlier password, even via JSON API."""
         from unittest.mock import patch
