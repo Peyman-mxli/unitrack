@@ -204,3 +204,8 @@ A passing regression shows a specific tested behavior works. It is not a guarant
 - [Python unittest](https://docs.python.org/3/library/unittest.html)
 - [Flask testing documentation](https://flask.palletsprojects.com/en/stable/testing/)
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
+
+
+## Immutable-role security lab
+
+[UT-001 testing commands, real test code and 86-test results](2026-11-29-immutable-roles.md). The previous 84-test report is historical; PR CI pending.

@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Reproduced; immutable-role policy implemented on a new branch; verification pending
+- **Status:** Local verification passed (86/86); PR CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -31,12 +31,12 @@ In an isolated database, issue a demo credential, change its role, refresh the c
 ## Resolution record
 
 - [x] Investigation recorded
-- [ ] Reproduce or confirm with the relevant regression test
+- [x] Reproduce or confirm with the relevant regression test
 - [ ] Implement and review the fix
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix commit:** Pending. **Verification:** Pending. No application change is claimed in this record.
+**Implementation:** [fd63fe3](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6). Local verification passed; CI and merge pending.
 
 ## Affected source
 
@@ -59,3 +59,7 @@ The legacy GET and POST role-change endpoint now rejects authenticated requests 
 ```
 
 Expected: 2 new targeted tests pass; complete suite 86 tests. Results not yet recorded. No real QR values are published.
+
+## Verified local results — 29 November 2026
+
+The immutable-role implementation [fd63fe3](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) passed both targeted tests in 7.149 seconds and the full Windows suite (86/86 in 39.925 seconds). No failures or errors. Four static-file ResourceWarnings and SMTP configuration/fallback diagnostics remain. CI and integration into main are pending. No sensitive values are published. See [actual tests and results](../testing/2026-11-29-immutable-roles.md).

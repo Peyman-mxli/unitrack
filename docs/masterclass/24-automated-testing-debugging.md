@@ -63,3 +63,8 @@ class UniTrackTests(unittest.TestCase):
 ## Verified hands-on lab — 29 November 2026
 
 Continue with the [automated testing guide and real source code](../testing/README.md) and [actual 84-test results](../testing/2026-11-29-windows-verification.md). The earlier 82-test report is historical; the latest verified suite contains 84 tests.
+
+
+## Latest local verification — 29 November 2026
+
+The immutable-role branch passes 86 tests locally (39.925 s). [New regression tests and results](../testing/2026-11-29-immutable-roles.md). CI/merge pending. The 84-test result above is the prior baseline.

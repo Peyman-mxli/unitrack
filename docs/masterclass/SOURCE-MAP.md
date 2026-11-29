@@ -197,3 +197,8 @@ This is the source inventory at reviewed revision 71100d5f8990373f709ae1b191a317
 ## tests
 
 - [tests/test_unitrack.py](https://github.com/Peyman-mxli/unitrack/blob/71100d5f8990373f709ae1b191a317c88386b196/tests/test_unitrack.py)
+
+
+## Source map update — immutable roles
+
+The archived source link to admin_user_change_role.html describes the original snapshot only. That template is removed on the new branch. See [implementation](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) and [verification](../testing/2026-11-29-immutable-roles.md).
