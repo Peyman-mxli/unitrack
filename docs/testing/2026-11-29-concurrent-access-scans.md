@@ -4,7 +4,7 @@ Date: 29 November 2026
 
 [Investigation report](../bug-investigation/UT-003-concurrent-access-scans.md)
 
-I reproduced duplicate open visits for permanent university credentials and visitor passes (both original tests failed in 2.653 s, with two HTTP 200 responses and two rows per credential instead of one). At [b5533c9](https://github.com/Peyman-mxli/unitrack/commit/b5533c9f20fba61c786f8ae16f29856cee67d2bc), I serialized scan state transitions using transaction-scoped writes on the member/pass row, refreshed visit state, made checkout conditional on an open record, and preserved the two-second duplicate window using the request arrival timestamp. Corrected local Windows regressions passed 4/4 in 14.904 s; the full isolated SQLite integration suite passed 93/93 in 52.582 s at `af0cd8b` (documentation-only changes after the fix). PR CI and merge remain pending. No schema migration or historical record cleanup was performed. Database-level uniqueness, legacy credential concurrency, other database engines and races with credential replacement/revocation/deactivation remain unverified.
+I reproduced duplicate open visits for permanent university credentials and visitor passes (both original tests failed in 2.653 s, with two HTTP 200 responses and two rows per credential instead of one). At [b5533c9](https://github.com/Peyman-mxli/unitrack/commit/b5533c9f20fba61c786f8ae16f29856cee67d2bc), I serialized scan state transitions using transaction-scoped writes on the member/pass row, refreshed visit state, made checkout conditional on an open record, and preserved the two-second duplicate window using the request arrival timestamp. Corrected local Windows regressions passed 4/4 in 14.904 s; the full isolated SQLite integration suite passed 93/93 in 52.582 s at `af0cd8b` (documentation-only changes after the fix). I verified all PR checks at `a404cbb`: [Linux integration](https://github.com/Peyman-mxli/unitrack/actions/runs/46271118343/job/141372023027) 93/93 in 38.746 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46271118343/job/141372023148) 93/93 in 56.249 s, plus two pre-merge main synchronization/recovery runs (89/89 in 42.508 s and 42.326 s). The PowerShell 5.1 updater, new-laptop synchronization and locked-folder recovery passed. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46271118425) passed both dependency and committed database/secret-file checks; pip-audit reported no known vulnerabilities. I merged [PR #5](https://github.com/Peyman-mxli/unitrack/pull/5) into main at [52903aa](https://github.com/Peyman-mxli/unitrack/commit/52903aa4d6a214a434debc6fcfccd6da779a1ded). Post-merge CI is not yet verified. No schema migration or historical record cleanup was performed. Database-level uniqueness, legacy credential concurrency, other database engines and races with credential replacement/revocation/deactivation remain unverified.
 
 ## Actual results
 
@@ -408,3 +408,13 @@ def scan_visitor(text):
 ## Why the fix works in the tested scenarios
 
 The first database writer holds the transaction lock until commit or rollback. A competing scanner reads the new state only after acquiring the lock. The arrival timestamp prevents a delayed duplicate from becoming an unintended opposite movement even when lock waits exceed the two-second window. Conditional checkout prevents a second successful closure. The intentionally bounded barriers add to test duration; timings are not production benchmarks. I retained the credential values, role policy and historical records. I have not claimed database-enforced uniqueness or cross-engine correctness.
+
+## Verified CI results
+
+| Job | Result | Duration |
+|---|---|---:|
+| Linux | 93/93 passed | 38.746 s |
+| Windows | 93/93 passed | 56.249 s |
+| Pre-merge main updater recovery | 89/89 passed | 42.508 s |
+| Pre-merge main locked-folder recovery | 89/89 passed | 42.326 s |
+| Dependency and secret-file audits | Passed | — |
