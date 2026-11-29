@@ -52,3 +52,10 @@ def is_access_role_allowed(role_value):
 - [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
 
 [Return to course index](README.md)
+
+
+## UT-003 — Full local concurrency verification
+
+I reproduced duplicate open visits for permanent university credentials and visitor passes (both original tests failed in 2.653 s, with two HTTP 200 responses and two rows per credential instead of one). At [b5533c9](https://github.com/Peyman-mxli/unitrack/commit/b5533c9f20fba61c786f8ae16f29856cee67d2bc), I serialized scan state transitions using transaction-scoped writes on the member/pass row, refreshed visit state, made checkout conditional on an open record, and preserved the two-second duplicate window using the request arrival timestamp. Corrected local Windows regressions passed 4/4 in 14.904 s; the full isolated SQLite integration suite passed 93/93 in 52.582 s at `af0cd8b` (documentation-only changes after the fix). PR CI and merge remain pending. No schema migration or historical record cleanup was performed. Database-level uniqueness, legacy credential concurrency, other database engines and races with credential replacement/revocation/deactivation remain unverified.
+
+[Actual implementation, test source and results](../testing/2026-11-29-concurrent-access-scans.md).
