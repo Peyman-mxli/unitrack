@@ -24,7 +24,16 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-010](UT-010-qr-copying-design.md) | Copyable permanent QR credentials | Medium | Design limitation; not a signature forgery |
 | [UT-011](UT-011-credential-print-layout.md) | Extra page in credential PDF output | Low | Manually documented in academic report; regression pending |
 
-**11 findings documented: 6 high, 4 medium, 1 low. None is marked fixed.** Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
+**11 current findings documented: 6 high, 4 medium, 1 low. These remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
+
+## Historical corrections — implemented and verified in CI
+
+| ID | Historical correction | Evidence |
+|---|---|---|
+| [UT-012](UT-012-password-hashing.md) | Explicit salted scrypt hashing and exact password preservation | [5 November fix](https://github.com/Peyman-mxli/unitrack/commit/57118af64983abd4e6e08f4bb467792c2f75a276); targeted test passed; historical plaintext storage not proven |
+| [UT-013](UT-013-password-reuse.md) | Per-account password history and reuse prevention | [7 November fix](https://github.com/Peyman-mxli/unitrack/commit/0f5b391763f65d6a2b6e91c96c95955cb16655f7); targeted test passed |
+
+**Total journal records: 13 (11 open findings and 2 historical improvements with passing targeted tests).** No application changes are made by this documentation update. Local database verification remains separate.
 
 ## Verified CI evidence
 
