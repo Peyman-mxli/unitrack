@@ -53,3 +53,7 @@ The current test test_strong_new_password_policy_and_exact_hashing checks the sc
 Inspect only aggregate hash-format counts in the local database, without displaying actual hashes or passwords. This source/CI verification is not a claim that every existing live account uses scrypt. Investigate any unexpected format privately and reset affected passwords safely if necessary.
 
 *Recorded in first person following an AI-assisted review of the actual Git history and CI evidence.*
+
+## Local database evidence — 29 November 2026
+
+My read-only local SQLite query returned six scrypt-format account hashes and no unknown/empty or PBKDF2 formats. The integrity check returned ok and foreign_key_check returned zero violations. See the [local verification log](LOCAL-VERIFICATION-2026-11-29.md). This checks the stored format only; no passwords or hash values were displayed or published.

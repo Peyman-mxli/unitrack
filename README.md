@@ -26,7 +26,7 @@ The course is based on the reviewed November 2026 source and academic evidence. 
 
 I document defects, root causes, impacts, proposed fixes and regression-test evidence as part of my ongoing software engineering and quality assurance work.
 
-- [Bug investigation register — 16 records (14 open, 2 historical corrections)](docs/bug-investigation/README.md)
+- [Bug investigation register — 18 records (16 open, 2 historical corrections)](docs/bug-investigation/README.md)
 - [My debugging and remediation workflow](docs/bug-investigation/DEBUGGING-WORKFLOW.md)
 
 Findings were identified through AI-assisted source review and CI inspection. Open findings are not represented as fixed; resolution records will link verified corrective commits and tests.

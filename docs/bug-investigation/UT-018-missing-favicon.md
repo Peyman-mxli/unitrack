@@ -1,0 +1,46 @@
+# UT-018 — Missing website favicon
+
+[Investigation index](README.md)
+
+**Owner:** Peyman Miyandashti — UniTrack developer  
+**Recorded:** 29 November 2026  
+**Priority:** Low  
+**Status:** Reproduced locally; fix pending.
+
+## What I found
+
+While loading the public homepage, my browser requested the default favicon URL twice and received HTTP 404.
+
+```text
+GET /favicon.ico HTTP/1.1 404
+```
+
+## Root cause
+
+The public landing template does not declare a favicon in its head. The reviewed repository contains no matching favicon image in app/static/img, and the application factory contains no favicon route. Browsers commonly request /favicon.ico automatically when no explicit icon is declared.
+
+## Impact
+
+The browser tab may lack a project icon and the local server logs contain unnecessary 404 responses. This does not prevent authentication or normal homepage rendering.
+
+## My proposed fix
+
+I will use an approved existing UniTrack logo or create a suitable small icon, declare it in the public and shared page templates, and optionally provide a consistent /favicon.ico response for clients that request the default URL. I will confirm that the chosen file format and MIME type match.
+
+Example template markup, proposed rather than applied:
+
+```html
+<link rel="icon" type="image/png"
+      href="{{ url_for('static', filename='img/unitrack_logo.png') }}">
+```
+
+## Verification plan
+
+Check the browser tab in a fresh browser session, verify the declared icon returns HTTP 200, and test the fallback favicon route if implemented. Confirm no new favicon 404 appears after clearing cached requests. Add a static-asset regression test.
+
+## Affected source
+
+- [Public landing page head](https://github.com/Peyman-mxli/unitrack/blob/997aca1739db0830a2c4d39e2de9c36a418147fa/app/templates/public_landing.html#L1-L12)
+- [Application factory](https://github.com/Peyman-mxli/unitrack/blob/997aca1739db0830a2c4d39e2de9c36a418147fa/app/__init__.py)
+
+**Fix commit:** Pending. **Evidence:** developer-supplied local Flask terminal output, 29 November 2026.

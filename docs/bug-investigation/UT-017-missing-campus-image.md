@@ -1,0 +1,47 @@
+# UT-017 — Missing campus hero photograph
+
+[Investigation index](README.md)
+
+**Owner:** Peyman Miyandashti — UniTrack developer  
+**Recorded:** 29 November 2026  
+**Priority:** Medium (visual/functional defect)  
+**Status:** Reproduced locally and corroborated by repository inspection; fix pending.
+
+## What I found
+
+While opening the public homepage locally, I observed repeated HTTP 404 responses for the campus photograph. The homepage itself returned HTTP 200.
+
+```text
+GET / HTTP/1.1 200
+GET /static/img/upbc-campus-enhanced.jpg HTTP/1.1 404
+```
+
+## Root cause
+
+The landing template references a file absent from the reviewed Git tree:
+
+```html
+src="{{ url_for('static', filename='img/upbc-campus-enhanced.jpg') }}"
+```
+
+The onerror handler hides the unavailable image, so the homepage can still render. The repository path history query returned no commits for that exact image path. The existing homepage integration test checks the filename in rendered HTML, but does not request the file to verify availability. I have not established whether a copy exists outside the repository or whether a previous uncommitted copy was lost.
+
+## Impact
+
+The intended campus background is missing, browser requests return 404, and the existing test can pass despite the broken asset.
+
+## My proposed fix
+
+I will locate the original authorized campus photograph or obtain an appropriate replacement with publication rights. I will commit the correct asset to app/static/img/upbc-campus-enhanced.jpg or update the template to reference an approved existing asset. I will preserve the current landing-page layout. I will add a test requesting the image and checking its response status and content type, rather than only checking its filename in the HTML.
+
+## Verification plan
+
+Open the homepage in Spanish and English. Confirm the image is visible, request its static URL directly and verify HTTP 200 (or 304 on a cached request). Capture a redacted homepage screenshot before and after; no personal credentials should appear. Confirm the regression suite passes.
+
+## Affected files
+
+- [Landing template, lines 392–396](https://github.com/Peyman-mxli/unitrack/blob/997aca1739db0830a2c4d39e2de9c36a418147fa/app/templates/public_landing.html#L392-L396)
+- [Homepage integration test](https://github.com/Peyman-mxli/unitrack/blob/997aca1739db0830a2c4d39e2de9c36a418147fa/tests/test_unitrack.py#L967-L998)
+- [Reviewed image directory](https://github.com/Peyman-mxli/unitrack/tree/997aca1739db0830a2c4d39e2de9c36a418147fa/app/static/img)
+
+**Fix commit:** Pending. **Evidence:** developer-supplied local Flask terminal output at 01:56:40 and 01:56:56 campus time. Screenshot requested, not yet provided.

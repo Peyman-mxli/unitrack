@@ -51,3 +51,24 @@ A recognized prefix is only a format check; it does not prove every hash is cryp
 - UT-016: Remember me behavior in a disposable account; do not capture cookies or passwords.
 
 Never upload real student/visitor photographs, private databases, live QR codes, tokens, passwords or secret keys. Local evidence will be recorded only when supplied and verified; do not mark tests passed in advance.
+
+## Actual local database verification — completed
+
+Developer-supplied PowerShell output (29 November 2026):
+
+```text
+DATABASE INTEGRITY:
+ok
+
+FOREIGN KEY VIOLATIONS:
+0
+
+PASSWORD HASH FORMATS:
+scrypt 6
+```
+
+The existing default SQLite database passed the read-only integrity check, returned zero foreign-key violations and contained six account hashes matching the scrypt prefix. No unknown or empty formats were reported. This supports UT-012; it does not establish cryptographic validity of each individual hash or validate password reuse locally. The zero violation count is a snapshot, not proof that all deletion paths are safe (UT-014 remains open).
+
+## Actual homepage verification — defects found
+
+At 01:56:40 and 01:56:56 campus time, the homepage returned 200 while /static/img/upbc-campus-enhanced.jpg and /favicon.ico returned 404. UPBCmark.png and protrack-mx-brand.svg returned 200 or 304; 304 is normal caching. The landing page loads, but two resources fail. See [UT-017](UT-017-missing-campus-image.md) and [UT-018](UT-018-missing-favicon.md). Screenshot pending. The exact local Git revision has not yet been supplied.
