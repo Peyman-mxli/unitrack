@@ -5,7 +5,7 @@
 **Owner:** Peyman Miyandashti — UniTrack developer  
 **Recorded:** 29 November 2026  
 **Priority:** Low  
-**Status:** Reproduced locally; fix pending.
+**Status:** Fix implemented in repository; CI and local browser verification pending.
 
 ## What I found
 
@@ -48,3 +48,7 @@ Check the browser tab in a fresh browser session, verify the declared icon retur
 ## Before-fix visual evidence — 29 November 2026
 
 I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The hero shows the purple fallback gradient without the intended campus photograph; the browser tab displays a generic globe icon. These observations corroborate the previously recorded HTTP 404 responses. The page itself renders normally. A privacy-cropped screenshot was prepared for the repository; binary attachment upload is pending. Intended evidence path: `docs/bug-investigation/evidence/UT-017-UT-018-before-fix.png`. No fix or after-fix verification is claimed.
+
+## Implementation — 29 November 2026
+
+I added an explicit PNG favicon link to the public landing and shared role/authentication templates, and a fixed `/favicon.ico` route serving the existing public UniTrack PNG. Only this public icon endpoint is treated like static assets by the session/presence guards. No credential, user or database data is exposed. Added `test_public_favicon_and_logo_are_served`, asserting HTTP 200, PNG content type, PNG signature and the bilingual homepage's favicon declaration. Verification in CI and a fresh local browser is pending. The original screenshot showed the generic globe; the after-fix screenshot has not yet been supplied.

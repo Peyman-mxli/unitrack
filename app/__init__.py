@@ -849,7 +849,7 @@ def create_app():
         """
         if not current_user.is_authenticated:
             return
-        if request.endpoint == "static":
+        if request.endpoint in {"static", "favicon"}:
             return
         from .utils.session_security import is_current_password_session
         if not is_current_password_session(current_user):
@@ -899,7 +899,7 @@ def create_app():
     @app.before_request
     def update_recent_user_activity():
         """Refresh active-user heartbeat at most once per 30 seconds."""
-        if not current_user.is_authenticated or request.endpoint == "static":
+        if not current_user.is_authenticated or request.endpoint in {"static", "favicon"}:
             return
         # Revoke active sessions immediately when an administrator suspends an account.
         if not getattr(current_user, "is_active_user", True):
@@ -1175,6 +1175,11 @@ def create_app():
         return redirect(url_for("home") + "#contacto", code=303)
 
     # ✅ PUBLIC LANDING → EXISTING AUTHENTICATION PAGES
+    @app.route("/favicon.ico", methods=["GET"])
+    def favicon():
+        """Serve only the public UniTrack logo for legacy browser favicon requests."""
+        return app.send_static_file("img/unitrack_logo.png")
+
     @app.route("/", methods=["GET"])
     def home():
         """Public welcome page; login/register routes keep their current UI and flow."""

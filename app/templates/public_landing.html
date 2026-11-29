@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="{{ 'UniTrack: acceso al campus con QR permanente, credenciales institucionales, visitantes, historial de entradas y salidas y mensajes privados para la comunidad UPBC. Proyecto independiente de Peyman Miyandashti.' if es else 'UniTrack: permanent QR campus access, institutional ID cards, visitors, entry and exit records, and private messaging for the UPBC community. An independent project by Peyman Miyandashti.' }}">
 <title>UniTrack | {{ 'Control de acceso QR y credenciales' if es else 'QR campus access and ID cards' }}</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='img/unitrack_logo.png') }}">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -392,7 +393,7 @@ img{max-width:100%}
 <section class="hero" aria-label="{{ 'Bienvenido a UniTrack' if es else 'Welcome to UniTrack' }}">
   <img class="hero-photo"
        src="{{ url_for('static', filename='img/upbc-campus-enhanced.jpg') }}"
-       alt="{{ 'Fachada de la Universidad Politécnica de Baja California en Mexicali' if es else 'Polytechnic University of Baja California campus facade in Mexicali' }}"
+       alt="{{ 'Vista ilustrativa del campus de la Universidad Politécnica de Baja California en Mexicali, mejorada digitalmente' if es else 'Digitally enhanced illustrative view of the Polytechnic University of Baja California campus in Mexicali' }}"
        onerror="this.onerror=null;this.style.display='none';">
   <div class="container hero-content">
     <div class="hero-copy">

@@ -1000,6 +1000,19 @@ class UniTrackTests(unittest.TestCase):
             for text in expected:
                 self.assertIn(text, html)
 
+    def test_public_favicon_and_logo_are_served(self):
+        """Browser favicon and declared public logo must resolve to PNG data."""
+        client = self.app.test_client()
+        for path in ("/favicon.ico", "/static/img/unitrack_logo.png"):
+            with client.get(path) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "image/png")
+                self.assertTrue(response.get_data().startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+        for lang in ("es", "en"):
+            with client.get("/?lang=" + lang) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('rel="icon" type="image/png" href="/static/img/unitrack_logo.png"', response.get_data(as_text=True))
+
     def test_public_mobile_get_does_not_check_in(self):
         from app.models.user_model import User
         from app.models.access_log_model import AccessLog
