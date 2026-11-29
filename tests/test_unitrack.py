@@ -1007,7 +1007,7 @@ class UniTrackTests(unittest.TestCase):
             with client.get(path) as response:
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.mimetype, "image/png")
-                self.assertTrue(response.get_data().startswith(b"\\x89PNG\\r\\n\\x1a\\n"))
+                self.assertTrue(response.get_data().startswith(bytes.fromhex("89504e470d0a1a0a")))
         for lang in ("es", "en"):
             with client.get("/?lang=" + lang) as response:
                 self.assertEqual(response.status_code, 200)
