@@ -28,7 +28,8 @@ def parse_period(start, end):
     return starts, expires
 
 
-def issue_visitor_pass(admin, full_name, purpose, start, end, email="", linked_user=None, photo_path=None):
+def issue_visitor_pass(admin, full_name, purpose, start, end, email="", linked_user=None, photo_path=None, *, commit=True):
+    """Stage a visitor pass; direct issuance commits, approval owns its transaction."""
     if admin.role != "administrativo" or not admin.is_active_user:
         raise ValueError("Only an active administrator can issue visitor passes.")
     starts, expires = parse_period(start, end)
@@ -49,7 +50,10 @@ def issue_visitor_pass(admin, full_name, purpose, start, end, email="", linked_u
     if photo_path:
         db.session.flush()
         db.session.add(VisitorPassPhoto(pass_id=item.id, photo_path=photo_path))
-    db.session.commit()
+    if commit:
+        db.session.commit()
+    else:
+        db.session.flush()
     return item
 
 
@@ -176,23 +180,39 @@ def request_visitor_access(user, purpose, start, end):
 
 
 def review_visitor_request(request_id, admin, approve, start=None, end=None):
-    if admin.role != "administrativo" or not admin.is_active_user:
-        raise ValueError("Administrator approval required.")
-    item = db.session.get(VisitorRequest, request_id)
-    if item is None or item.status != "pending":
-        raise ValueError("Request does not exist or is already reviewed.")
-    user = db.session.get(User, item.user_id)
-    if user is None or user.role != "visitante" or not user.is_active_user:
-        raise ValueError("Visitor account is inactive.")
-    if approve:
-        issue_visitor_pass(
-            admin, user.full_name(), item.purpose,
-            start or item.desired_start.isoformat(timespec="minutes"),
-            end or item.desired_end.isoformat(timespec="minutes"),
-            email=user.email, linked_user=user,
+    """Claim a pending request and commit its review and pass together."""
+    try:
+        if admin.role != "administrativo" or not admin.is_active_user:
+            raise ValueError("Administrator approval required.")
+
+        # A conditional UPDATE acquires the database write/row lock before
+        # issuing a pass. Keep the status pending until the ORM review write;
+        # a competing transaction must recheck the pending predicate.
+        claim = db.session.execute(
+            db.update(VisitorRequest).where(
+                VisitorRequest.id == request_id,
+                VisitorRequest.status == "pending",
+            ).values(status="pending").execution_options(synchronize_session=False)
         )
-    item.status = "approved" if approve else "rejected"
-    item.reviewed_by = admin.id
-    item.reviewed_at = datetime.utcnow()
-    db.session.commit()
-    return item
+        if claim.rowcount != 1:
+            raise ValueError("Request does not exist or is already reviewed.")
+
+        item = db.session.get(VisitorRequest, request_id, populate_existing=True)
+        user = db.session.get(User, item.user_id, populate_existing=True)
+        if user is None or user.role != "visitante" or not user.is_active_user:
+            raise ValueError("Visitor account is inactive.")
+        if approve:
+            issue_visitor_pass(
+                admin, user.full_name(), item.purpose,
+                start or item.desired_start.isoformat(timespec="minutes"),
+                end or item.desired_end.isoformat(timespec="minutes"),
+                email=user.email, linked_user=user, commit=False,
+            )
+        item.status = "approved" if approve else "rejected"
+        item.reviewed_by = admin.id
+        item.reviewed_at = datetime.utcnow()
+        db.session.commit()
+        return item
+    except Exception:
+        db.session.rollback()
+        raise
