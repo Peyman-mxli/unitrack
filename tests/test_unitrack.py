@@ -1372,6 +1372,93 @@ class UniTrackTests(unittest.TestCase):
         self.assertIn(b"/api/access-control/live", script.data)
         self.assertIn(b"replaceChildren", script.data)
 
+    def _ut003_concurrent_scan_entry(self, credential, log_model, owner_column, owner_id,
+                                     checkout_column):
+        """Run the real scan processor in two independent operator sessions."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, BrokenBarrierError
+        from unittest.mock import patch
+        from flask_login import login_user
+        from app.models.user_model import User
+        from app.routes.student_views import process_access_scan_qr_text
+
+        # Force both unfixed requests past their read-before-write checks
+        # before either inserts. A bounded wait also allows a future fix
+        # to serialize requests before this point without deadlocking the test.
+        gate = Barrier(2)
+        original_add = self.db.session.add
+
+        def overlap_add(instance, *args, **kwargs):
+            if isinstance(instance, log_model):
+                try:
+                    gate.wait(timeout=3)
+                except BrokenBarrierError:
+                    pass
+            return original_add(instance, *args, **kwargs)
+
+        def scan(operator):
+            with self.app.test_request_context("/ut003-test"):
+                user = self.db.session.execute(self.db.select(User).where(
+                    User.username == operator)).scalar_one()
+                self.assertTrue(login_user(user))
+                result, status = process_access_scan_qr_text(credential)
+                return status, result.get("action"), result.get("message")
+
+        with patch.object(self.db.session, "add", side_effect=overlap_add):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(scan, operator) for operator in ("Admin", "StaffA")]
+                outcomes = [future.result(timeout=20) for future in futures]
+
+        with self.app.app_context():
+            rows = self.db.session.execute(self.db.select(log_model).where(
+                owner_column == owner_id)).scalars().all()
+            self.assertEqual(len(rows), 1, f"Duplicate visit rows; scan outcomes: {outcomes}")
+            self.assertIsNone(getattr(rows[0], checkout_column),
+                              f"Duplicate scan must not check out; outcomes: {outcomes}")
+        self.assertEqual(sum(status == 200 and action == "check_in"
+                             for status, action, _ in outcomes), 1, outcomes)
+        self.assertEqual(sum(status in (403, 409)
+                             for status, _, _ in outcomes), 1, outcomes)
+
+    def test_ut003_concurrent_permanent_scans_keep_one_open_visit(self):
+        """Two authorized scanners must not create two permanent-account entries."""
+        from app.models.user_model import User
+        from app.models.access_log_model import AccessLog
+        from app.services.permanent_credential_service import permanent_credential_for_user
+
+        with self.app.app_context():
+            user = User(username="UT003ConcurrentMember", email="ut003-member@example.test",
+                        first_name="Concurrent", last_name="Member", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash="not-used-in-this-test")
+            self.db.session.add(user)
+            self.db.session.commit()
+            credential, _ = permanent_credential_for_user(user)
+            uid = user.id
+
+        self._ut003_concurrent_scan_entry(credential, AccessLog, AccessLog.student_id,
+                                         uid, "check_out_time")
+
+    def test_ut003_concurrent_visitor_scans_keep_one_open_visit(self):
+        """Two authorized scanners must not create two entries for the same pass."""
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorAccessLog
+        from app.services.visitor_access_service import issue_visitor_pass, visitor_token
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            admin = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            now = campus_now()
+            visitor_pass = issue_visitor_pass(admin, "UT003 Concurrent Guest", "Regression test",
+                                               (now - timedelta(minutes=5)).isoformat(),
+                                               (now + timedelta(hours=1)).isoformat())
+            credential = visitor_token(visitor_pass)
+            pid = visitor_pass.id
+
+        self._ut003_concurrent_scan_entry(credential, VisitorAccessLog,
+                                         VisitorAccessLog.pass_id, pid, "checked_out_at")
+
     def test_immediate_duplicate_scan_never_checks_out(self):
         from app.models.user_model import User
         from app.models.access_log_model import AccessLog
