@@ -1634,8 +1634,9 @@ def admin_change_role_action(user_id):
         return redirect(f"/admin/users/{user_id}/change-role")
 
     try:
-        if hasattr(user, "role"):
-            user.role = new_role
+        from app.services.permanent_credential_service import prepare_permanent_role_transition
+        prepare_permanent_role_transition(user, new_role)
+        user.role = new_role
 
         record_admin_action("change_role", target=user, details=f"{current_role} → {new_role}")
         db.session.commit()

@@ -1986,6 +1986,7 @@ class UniTrackTests(unittest.TestCase):
         from app.models.user_model import User
         from app.models.permanent_credential_model import PermanentCredential
         from app.models.admin_audit_model import AdminAuditLog
+        from app.models.access_log_model import AccessLog
         from app.services.permanent_credential_service import (
             permanent_credential_for_user, resolve_permanent_credential,
         )
@@ -2003,6 +2004,12 @@ class UniTrackTests(unittest.TestCase):
             token, manual_code = permanent_credential_for_user(person)
             record = self.db.session.get(PermanentCredential, uid)
             generation, original_hash = record.generation, record.code_hash
+            access = AccessLog(student_id=uid, access_status="checked_out",
+                               check_in_time=datetime(2026, 1, 1, 8),
+                               check_out_time=datetime(2026, 1, 1, 9))
+            self.db.session.add(access)
+            self.db.session.commit()
+            history_id = access.id
             self.assertEqual(resolve_permanent_credential(token)[0].id, uid)
             self.assertEqual(resolve_permanent_credential(manual_code)[0].id, uid)
 
@@ -2023,7 +2030,14 @@ class UniTrackTests(unittest.TestCase):
                     record = self.db.session.get(PermanentCredential, uid)
                     self.assertEqual(record.generation, generation)
                     self.assertEqual(record.code_hash, original_hash)
-                    self.assertEqual(permanent_credential_for_user(person), (token, manual_code))
+                    actual = permanent_credential_for_user(person)
+                    self.assertTrue(actual == (token, manual_code),
+                                    "Issued credential changed after a permanent-role transition")
+                    history = self.db.session.get(AccessLog, history_id)
+                    self.assertIsNotNone(history)
+                    self.assertEqual(history.student_id, uid)
+                    self.assertEqual(history.check_in_time, datetime(2026, 1, 1, 8))
+                    self.assertEqual(history.check_out_time, datetime(2026, 1, 1, 9))
                     for value in (token, manual_code):
                         resolved, _ = resolve_permanent_credential(value)
                         self.assertEqual(resolved.id, uid)
@@ -2035,6 +2049,78 @@ class UniTrackTests(unittest.TestCase):
                 AdminAuditLog.action == "change_role",
             )).scalars().all()
             self.assertEqual(len(events), 4)
+
+    def test_permanent_credential_revoked_across_visitor_role_transition(self):
+        """A visitor cannot reuse old permanent credentials after readmission."""
+        from app.models.user_model import User
+        from app.models.permanent_credential_model import PermanentCredential
+        from app.services.permanent_credential_service import (
+            permanent_credential_for_user, resolve_permanent_credential,
+        )
+        from unittest.mock import patch
+
+        with self.app.app_context():
+            person = User(username="VisitorTransitionMember",
+                email="visitor-transition@example.test",
+                first_name="Visitor", last_name="Transition", phone="0000000000",
+                role="estudiante", language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(person)
+            self.db.session.commit()
+            uid = person.id
+            old_token, old_code = permanent_credential_for_user(person)
+            initial_generation = self.db.session.get(PermanentCredential, uid).generation
+
+        admin = self._signed_in_client("Admin")
+        url = f"/admin/users/{uid}/change-role"
+        with admin.get(url) as page:
+            self.assertEqual(page.status_code, 200)
+            match = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+            self.assertIsNotNone(match)
+            csrf = match.group(1).decode()
+
+        # A failed role-change audit must roll back the credential as well.
+        with patch("app.routes.admin_views.record_admin_action",
+                   side_effect=RuntimeError("synthetic audit failure")):
+            with admin.post(url, data={"csrf_token": csrf, "role": "visitante"}) as response:
+                self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(self.db.session.get(User, uid).role, "estudiante")
+            self.assertEqual(self.db.session.get(PermanentCredential, uid).generation,
+                             initial_generation)
+            self.assertEqual(resolve_permanent_credential(old_token)[0].id, uid)
+
+        with admin.post(url, data={"csrf_token": csrf, "role": "visitante"}) as response:
+            self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            person = self.db.session.get(User, uid)
+            self.assertEqual(person.role, "visitante")
+            self.assertGreater(self.db.session.get(PermanentCredential, uid).generation,
+                               initial_generation)
+            for value in (old_token, old_code):
+                with self.assertRaises(ValueError):
+                    resolve_permanent_credential(value)
+            with self.assertRaises(ValueError):
+                permanent_credential_for_user(person)
+
+        with admin.post(url, data={"csrf_token": csrf, "role": "docente"}) as response:
+            self.assertEqual(response.status_code, 302)
+        with self.app.app_context():
+            person = self.db.session.get(User, uid)
+            self.assertEqual(person.role, "docente")
+            new_token, new_code = permanent_credential_for_user(person)
+            self.assertTrue(new_token != old_token and new_code != old_code,
+                            "Readmission must not revive a revoked credential")
+            for value in (old_token, old_code):
+                with self.assertRaises(ValueError):
+                    resolve_permanent_credential(value)
+            for value in (new_token, new_code):
+                self.assertEqual(resolve_permanent_credential(value)[0].id, uid)
+            person.is_active_user = False
+            self.db.session.commit()
+            for value in (new_token, new_code):
+                with self.assertRaises(ValueError):
+                    resolve_permanent_credential(value)
 
     def test_permanent_qr_reuses_same_code_for_multiple_visits(self):
         from app.models.user_model import User

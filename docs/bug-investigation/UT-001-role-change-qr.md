@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Confirmed by source review; runtime regression pending
+- **Status:** Reproduced locally; branch correction implemented; verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -31,8 +31,8 @@ In an isolated database, issue a demo credential, change its role, refresh the c
 ## Resolution record
 
 - [x] Investigation recorded
-- [ ] Reproduce or confirm with the relevant regression test
-- [ ] Implement and review the fix
+- [x] Reproduce or confirm with the relevant regression test
+- [x] Implement correction on investigation branch
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
@@ -44,3 +44,17 @@ In an isolated database, issue a demo credential, change its role, refresh the c
 - [app/services/permanent_credential_service.py#L21-L90](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/app/services/permanent_credential_service.py#L21-L90)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Local reproduction and compatibility correction — 29 November 2026
+
+The existing approved-rotation regression passed locally in 2.751 s. On investigation commit `9ea5cff`, I ran the new permanent-role transition regression. It failed in 2.879 s with three failing subtests (student to teacher, teacher to staff, staff to administrator); returning to the initial student role passed. The signed token remained identical while the generated manual codes differed. The assertion stopped before the resolver calls in those failing subtests; the resolver mismatch was established by source review, not a separate runtime trace. No credential values are reproduced here.
+
+I revised the original proposal to preserve existing printed QR and manual codes across the four permanent roles. The service reconstructs the issued code from the four existing issuance prefixes and validates it against the persisted digest. Only the current active user's database role determines membership; a code prefix does not grant privileges. An unmatched digest remains invalid. This keeps legacy records and approved replacement behavior without a database migration. The admin role-change transaction stages revocation on exit from permanent membership and reissues a previous credential on readmission; it does not commit separately from the role and audit entry. Existing access history is not modified. No past visitor transitions can be inferred from a credential record alone; temporary visitor passes and old pending replacement requests are outside this correction. Added tests for stable permanent credentials and history, visitor boundary revocation, readmission, inactive account rejection and audit rollback. Test failure messages avoid printing actual credentials. Changes remain on the investigation branch until verification.
+
+### Reproduce and verify
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_permanent_credential -v
+```
+
+Expected: both new tests pass. Then run the approved-rotation test and the full suite. Results pending.

@@ -2,6 +2,7 @@
 from datetime import datetime
 import hashlib
 import hmac
+import secrets
 
 from flask import current_app
 from itsdangerous import URLSafeSerializer, BadSignature
@@ -18,8 +19,9 @@ def _secret():
     return str(current_app.config["SECRET_KEY"]).encode("utf-8")
 
 
-def _code(user, generation):
-    prefix = ROLES[user.role]
+def _code(user, generation, *, prefix=None):
+    if prefix is None:
+        prefix = ROLES[user.role]
     digest = hmac.new(_secret(), f"unitrack-permanent-v1:{user.id}:{generation}:{prefix}".encode(), hashlib.sha256).digest()
     # Take 5-bit chunks from the first 10 bytes; 80 bits of unpredictable code.
     value = int.from_bytes(digest[:10], "big")
@@ -29,6 +31,45 @@ def _code(user, generation):
 
 def _hash_code(code):
     return hashlib.sha256(code.upper().encode("ascii")).hexdigest()
+
+
+def _issued_code(user, record):
+    """Recover the issued code using its persisted digest, not today's role.
+
+    The four legacy prefixes remain compatible with already printed cards.
+    A prefix identifies the credential's issuance role, never its permissions.
+    An unmatched digest is invalid (for example, after a secret-key change).
+    """
+    for prefix in ROLES.values():
+        candidate = _code(user, record.generation, prefix=prefix)
+        if hmac.compare_digest(record.code_hash, _hash_code(candidate)):
+            return candidate
+    raise ValueError("Permanent access credential is no longer valid.")
+
+
+def prepare_permanent_role_transition(user, new_role):
+    """Stage credential changes before assigning a new role; caller commits.
+
+    Permanent-to-permanent transitions preserve the existing generation and
+    digest. Leaving permanent membership revokes that generation. Returning
+    from a non-permanent role reissues any prior credential, never reviving it.
+    """
+    was_permanent = user.role in ROLES
+    will_be_permanent = new_role in ROLES
+    if was_permanent == will_be_permanent:
+        return
+    record = db.session.get(PermanentCredential, user.id)
+    if record is None:
+        return
+    record.generation += 1
+    if will_be_permanent:
+        record.code_hash = _hash_code(
+            _code(user, record.generation, prefix=ROLES[new_role])
+        )
+    else:
+        # An unissued random digest leaves no usable manual code.
+        record.code_hash = secrets.token_hex(32)
+    record.replaced_at = datetime.utcnow()
 
 
 def _serializer():
@@ -51,7 +92,7 @@ def permanent_credential_for_user(user):
     """Returns a stable signed QR token and stable fallback code, across refreshes."""
     record = get_or_create_credential(user)
     token = "P." + _serializer().dumps({"uid": user.id, "gen": record.generation})
-    return token, _code(user, record.generation)
+    return token, _issued_code(user, record)
 
 
 def resolve_permanent_credential(value):
@@ -85,8 +126,7 @@ def resolve_permanent_credential(value):
     user = db.session.get(User, record.user_id)
     if not user or not user.is_active_user or user.role not in ROLES:
         raise ValueError("Permanent account is inactive or unavailable.")
-    if not hmac.compare_digest(record.code_hash, _hash_code(_code(user, record.generation))):
-        raise ValueError("Permanent access credential is no longer valid.")
+    _issued_code(user, record)
     return user, record
 
 
