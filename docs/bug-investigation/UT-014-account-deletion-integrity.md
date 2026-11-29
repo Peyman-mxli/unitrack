@@ -40,3 +40,8 @@ Create synthetic accounts with only notice receipts or support references, then 
 ## Resolution
 
 Investigation recorded. Implementation, regression tests and fix commit remain pending. This is an AI-assisted source review, documented in the maintainer's first-person voice.
+
+
+## Related UT-001 hardening
+
+The immutable-role branch adds issued permanent credentials to deletion protection, verified locally. This is not a complete resolution of the other dependency-handling issues in UT-014.

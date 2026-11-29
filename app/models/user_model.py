@@ -20,6 +20,7 @@ They can be restored later when those models are ready and connected.
 
 from datetime import datetime
 from flask_login import UserMixin
+from sqlalchemy import event, inspect
 
 from app.database import db
 
@@ -136,3 +137,11 @@ class User(UserMixin, db.Model):
         Helpful for debugging in terminal.
         """
         return f"<User {self.username} ({self.role})>"
+
+@event.listens_for(User.role, "set", retval=True, active_history=True)
+def _enforce_immutable_role(target, value, oldvalue, initiator):
+    """Allow initial role assignment, but never mutate a persisted account."""
+    state = inspect(target)
+    if (state.persistent or state.detached) and value != oldvalue:
+        raise ValueError("Account roles are permanent; register a new account.")
+    return value

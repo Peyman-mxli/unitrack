@@ -540,3 +540,10 @@ GitHub Actions runs the isolated tests on `main` and pull requests. Still perfor
 
 - [Testing guide, PowerShell commands and regression source code](docs/testing/README.md)
 - [29 November 2026 Windows test results — 84/84 and CI verification](docs/testing/2026-11-29-windows-verification.md)
+
+
+## Immutable account roles — approved security policy
+
+Existing account roles are immutable for all application users, including administrators. The legacy role-change route rejects requests, profile editing rejects explicit role-change fields, and ordinary ORM attribute updates are guarded. When institutional responsibilities change, deactivate the obsolete account and register a new authorized account. Issued credentials and protected history prevent physical deletion; existing deactivation remains reversible. Direct database writes and bulk updates bypassing attribute events are outside this guard.
+
+Local branch verification: 86/86 tests passed (39.925 s); CI and merge pending. [Policy and test source/results](docs/testing/2026-11-29-immutable-roles.md). The 84-test report above is historical.

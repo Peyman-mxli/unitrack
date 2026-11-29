@@ -298,6 +298,7 @@ def can_delete_user(target_user, acting_user, check_history=True):
         uid = target_user.id
         referenced = [
             db.select(AccessLog.id).where(AccessLog.student_id == uid),
+            db.select(PermanentCredential.user_id).where(PermanentCredential.user_id == uid),
             db.select(CredentialReplacementRequest.id).where(
                 db.or_(CredentialReplacementRequest.user_id == uid,
                        CredentialReplacementRequest.reviewed_by == uid)
@@ -323,7 +324,7 @@ def can_delete_user(target_user, acting_user, check_history=True):
             ),
         ]
         if any(db.session.execute(query.limit(1)).first() for query in referenced):
-            return False, "Cannot permanently delete a user with attendance, access or audit history. Deactivate the account instead."
+            return False, "Cannot permanently delete a user with an issued credential, attendance, access or audit history. Deactivate the account instead."
 
     return True, ""
 
@@ -1525,6 +1526,12 @@ def admin_update_user(user_id):
         flash("User not found.", "error")
         return redirect("/admin/users")
 
+    # Reject role fields rather than silently accepting a tampered edit.
+    payload = request.get_json(silent=True) if request.is_json else request.form
+    if isinstance(payload, dict) or not request.is_json:
+        if any(key in payload for key in ("role", "new_role")):
+            abort(403, description="Account roles are permanent.")
+
     first_name = str(request.form.get("first_name", "")).strip()
     last_name = str(request.form.get("last_name", "")).strip()
     username = str(request.form.get("username", "")).strip()
@@ -1574,77 +1581,11 @@ def admin_update_user(user_id):
     return redirect(f"/admin/users/{user_id}/edit")
 
 
-@admin_views_bp.route("/users/<int:user_id>/change-role", methods=["GET"])
+@admin_views_bp.route("/users/<int:user_id>/change-role", methods=["GET", "POST"])
 @login_required
-def admin_change_role_page(user_id):
-    """
-    Change role page.
-    """
-    if not _is_admin_user():
-        return _reject_non_admin()
-
-    user = get_user_by_id_for_admin(user_id)
-
-    if not user:
-        flash("User not found.", "error")
-        return redirect("/admin/users")
-
-    return render_template(
-        "admin_user_change_role.html",
-        page_title="Change Role",
-        user=user,
-        current_role=safe_user_attribute(user, "role", "").strip().lower(),
-        current_role_label=normalize_role_for_ui(getattr(user, "role", "")),
-        allowed_roles=sorted(get_allowed_role_values()),
-        is_online=is_user_online(user),
-        now=datetime.utcnow(),
-    )
-
-
-@admin_views_bp.route("/users/<int:user_id>/change-role", methods=["POST"])
-@login_required
-def admin_change_role_action(user_id):
-    """
-    Update user role from admin panel.
-    """
-    if not _is_admin_user():
-        return _reject_non_admin()
-
-    user = get_user_by_id_for_admin(user_id)
-
-    if not user:
-        flash("User not found.", "error")
-        return redirect("/admin/users")
-
-    new_role = str(request.form.get("role", "")).strip().lower()
-    allowed_roles = get_allowed_role_values()
-
-    if new_role not in allowed_roles:
-        flash("Invalid role selected.", "error")
-        return redirect(f"/admin/users/{user_id}/change-role")
-
-    if int(user.id) == int(current_user.id):
-        flash("You cannot change your own role while logged in.", "error")
-        return redirect(f"/admin/users/{user_id}/change-role")
-
-    current_role = str(safe_user_attribute(user, "role", "")).strip().lower()
-
-    if current_role == new_role:
-        flash("This user already has that role.", "error")
-        return redirect(f"/admin/users/{user_id}/change-role")
-
-    try:
-        if hasattr(user, "role"):
-            user.role = new_role
-
-        record_admin_action("change_role", target=user, details=f"{current_role} → {new_role}")
-        db.session.commit()
-        flash("User role updated successfully.", "success")
-    except Exception:
-        db.session.rollback()
-        flash("Unexpected error while updating the user role.", "error")
-
-    return redirect(f"/admin/users/{user_id}/change-role")
+def admin_change_role_disabled(user_id):
+    """Existing account roles are immutable, including for administrators."""
+    abort(403, description="Account roles are permanent. Deactivate the old account and register a new account with the correct role.")
 
 
 @admin_views_bp.route("/users/<int:user_id>/change-password", methods=["GET"])

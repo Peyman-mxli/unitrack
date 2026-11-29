@@ -12,7 +12,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 
 | ID | Finding | Priority | Evidence / status |
 |---|---|---|---|
-| [UT-001](UT-001-role-change-qr.md) | QR credential mismatch after role change | High | Confirmed by source review; runtime regression pending |
+| [UT-001](UT-001-role-change-qr.md) | QR credential mismatch after role change | High | Local 86/86 passed; PR CI pending |
 | [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Source-supported concurrency risk; reproduction pending |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Confirmed transaction boundary in source; failure injection pending |
@@ -64,3 +64,7 @@ I use synthetic accounts, isolated test databases and redacted evidence. I do no
 ## Verified resolution — 29 November 2026
 
 I reran the previously failing visitor-photo test locally: before the correction it failed in 3.047 s with WinError 32 and an unclosed-file warning; after the correction it passed in 3.109 s. I then ran the full local Windows suite at `b4277e1`: all 84 tests passed in 38.353 s. GitHub Actions independently confirmed Linux 84/84 (23.286 s), a successful Windows updater job (84/84 in three reported runs: 49.822 s, 53.678 s and 47.426 s), and a successful security audit. [Fix commit](https://github.com/Peyman-mxli/unitrack/commit/b4277e1af1d2ea495574a0a6043dfb143b01ee80) · [Linux integration job](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204231/job/141328435998) · [Windows updater job](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204231/job/141328435688) · [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204269). Both homepage asset regressions also passed. The test-client response lifecycle correction resolves the demonstrated Windows CI defect; simultaneous production photo reads and durable cleanup after deletion failure are not validated by this result. Four unrelated static-file ResourceWarnings and email configuration/fallback log entries were observed in the local full run. See the [testing guide](../testing/README.md) and [test report](../testing/2026-11-29-windows-verification.md). The tests use isolated SQLite data; test-generated private image files can still be written under the project tree. No real photos or secrets are published.
+
+## Verified local results — 29 November 2026
+
+The immutable-role implementation [fd63fe3](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) passed both targeted tests in 7.149 seconds and the full Windows suite (86/86 in 39.925 seconds). No failures or errors. Four static-file ResourceWarnings and SMTP configuration/fallback diagnostics remain. CI and integration into main are pending. No sensitive values are published. See [actual tests and results](../testing/2026-11-29-immutable-roles.md).

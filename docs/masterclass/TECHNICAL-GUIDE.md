@@ -166,3 +166,10 @@ Authentication, authorization, RBAC, least privilege, password hashing, cryptogr
 Each of the [27 lessons](README.md) links to the actual reviewed source, explains concepts and provides practical exercises and answers. Source revision: [71100d5](https://github.com/Peyman-mxli/unitrack/commit/71100d5f8990373f709ae1b191a317c88386b196). The academic evidence comes from the supplied 43-page project report; it is summarized here rather than publishing the original PDF containing screenshots.
 
 Official references: [Python](https://docs.python.org/3/), [Flask](https://flask.palletsprojects.com/), [SQLAlchemy](https://docs.sqlalchemy.org/), [Jinja](https://jinja.palletsprojects.com/), [MDN Web Docs](https://developer.mozilla.org/), [OWASP](https://cheatsheetseries.owasp.org/), [TOTP RFC 6238](https://www.rfc-editor.org/rfc/rfc6238), [GitHub Actions](https://docs.github.com/en/actions).
+
+
+## Security update — immutable account roles
+
+Existing account roles are immutable for all application users, including administrators. The legacy role-change route rejects requests, profile editing rejects explicit role-change fields, and ordinary ORM attribute updates are guarded. When institutional responsibilities change, deactivate the obsolete account and register a new authorized account. Issued credentials and protected history prevent physical deletion; existing deactivation remains reversible. Direct database writes and bulk updates bypassing attribute events are outside this guard.
+
+[Implementation and test evidence](../testing/2026-11-29-immutable-roles.md). Historical source excerpts above are retained for learning.

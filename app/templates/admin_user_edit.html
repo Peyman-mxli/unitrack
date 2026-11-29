@@ -253,12 +253,11 @@
         <div>
             <h1>{{ t('Edit User') }}</h1>
             <p>
-                {{ t('Update the basic account information for this user. Role change, user ID update, password change, and remove actions are available.') }}
+                {{ "El rol de una cuenta es permanente. Si cambia su función institucional, desactiva la cuenta anterior y registra una nueva." if current_language == "es" else "Account roles are permanent. If institutional duties change, deactivate the old account and register a new one." }}
             </p>
         </div>
 
         <div class="top-actions">
-            <a href="/admin/users/{{ user.id }}/change-role" class="btn btn-secondary">{{ t('Change Role') }}</a>
             <a href="/admin/users/{{ user.id }}/update-user-id" class="btn btn-secondary">{{ t('Update ID') }}</a>
             <a href="/admin/users/{{ user.id }}/change-password" class="btn btn-secondary">{{ t('Change Password') }}</a>
             <form method="POST" action="{{ url_for('admin_views.admin_toggle_user_active', user_id=user.id) }}" style="display:inline-flex;align-items:center;">
