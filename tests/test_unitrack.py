@@ -419,6 +419,151 @@ class UniTrackTests(unittest.TestCase):
         """Two failures at the lock threshold must send only one valid alert."""
         self._ut005_concurrent_failed_logins("UT005LockTransition", 4, 5, 1)
 
+    def test_ut005_concurrent_email_unlock_consumed_once(self):
+        """Two approval operations must not both consume a one-use token."""
+        import hashlib
+        import secrets
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, local
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.services import account_security_service as security
+        from app.utils.security import hash_password
+
+        token = secrets.token_urlsafe(32)
+        with self.app.app_context():
+            user = User(username="UT005UnlockRace", email="ut005-unlock@example.test",
+                        first_name="Unlock", last_name="Test", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            self.db.session.add(LoginSecurityState(
+                user_id=uid, failed_attempts=5,
+                locked_until=datetime.utcnow() + timedelta(minutes=5),
+                unlock_token_hash=hashlib.sha256(token.encode("ascii")).hexdigest(),
+                unlock_expires_at=datetime.utcnow() + timedelta(minutes=15)))
+            self.db.session.commit()
+
+        gate = Barrier(2)
+        thread_state = local()
+        original = security._unlock_state
+
+        def overlap_validation(value, *args, **kwargs):
+            state = original(value, *args, **kwargs)
+            if not getattr(thread_state, "validated", False):
+                thread_state.validated = True
+                self.assertIsNotNone(state)
+                gate.wait(timeout=10)
+            return state
+
+        def approve():
+            with self.app.app_context():
+                return security.approve_email_unlock(token)
+
+        with patch.object(security, "_unlock_state", side_effect=overlap_validation):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(approve) for _ in range(2)]
+                outcomes = [future.result(timeout=20) for future in futures]
+        self.assertCountEqual(outcomes, [True, False])
+        with self.app.app_context():
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 0)
+            self.assertIsNone(state.locked_until)
+            self.assertIsNone(state.unlock_token_hash)
+            self.assertIsNone(state.unlock_expires_at)
+
+    def test_ut005_correct_password_cannot_clear_concurrent_lock(self):
+        """A password checked before a competing lock must not clear that lock."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.routes import auth_routes
+        from app.utils.security import hash_password, verify_password
+
+        password = "SyntheticTestPassword123!"
+        name = "UT005SuccessRace"
+        with self.app.app_context():
+            user = User(username=name, email="ut005-success@example.test",
+                        first_name="Success", last_name="Race", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password(password))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            self.db.session.add(LoginSecurityState(user_id=uid, failed_attempts=4))
+            self.db.session.commit()
+
+        checked = Event()
+        resume = Event()
+
+        def pause_correct_check(stored_hash, candidate):
+            valid = verify_password(stored_hash, candidate)
+            if candidate == password:
+                checked.set()
+                if not resume.wait(timeout=10):
+                    raise AssertionError("Timed out waiting for competing lock")
+            return valid
+
+        def correct_login():
+            with self.app.app_context():
+                user, error = auth_routes.authenticate_user(name, password)
+                return user is None, error
+
+        with patch.object(auth_routes, "verify_password", side_effect=pause_correct_check):
+            with patch.object(auth_routes, "send_login_lock_alert") as alert:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    future = pool.submit(correct_login)
+                    try:
+                        self.assertTrue(checked.wait(timeout=10))
+                        with self.app.app_context():
+                            user, error = auth_routes.authenticate_user(name, "synthetic-wrong-password")
+                            self.assertIsNone(user)
+                            self.assertEqual(error, "Invalid login credentials")
+                    finally:
+                        resume.set()
+                    self.assertEqual(future.result(timeout=20),
+                                     (True, "Invalid login credentials"))
+                self.assertEqual(alert.call_count, 1)
+        with self.app.app_context():
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 5)
+            self.assertGreater(state.locked_until, datetime.utcnow())
+            self.assertIsNotNone(state.unlock_token_hash)
+
+    def test_ut005_expired_lock_starts_fresh_counter(self):
+        """A naturally expired five-minute lock must allow a new failure cycle."""
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.services.account_security_service import record_failed_login
+        from app.utils.security import hash_password
+
+        with self.app.app_context():
+            user = User(username="UT005ExpiredLock", email="ut005-expired@example.test",
+                        first_name="Expired", last_name="Lock", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            now = datetime.utcnow()
+            self.db.session.add(LoginSecurityState(
+                user_id=uid, failed_attempts=5,
+                locked_until=now - timedelta(seconds=1),
+                unlock_token_hash="a" * 64,
+                unlock_expires_at=now + timedelta(minutes=10)))
+            self.db.session.commit()
+            self.assertIsNone(record_failed_login(user, now=now))
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 1)
+            self.assertIsNone(state.locked_until)
+            self.assertIsNone(state.unlock_token_hash)
+            self.assertIsNone(state.unlock_expires_at)
+
     def test_password_history_rejects_previous_passwords_after_multiple_changes(self):
         """An account cannot revert to an earlier password, even via JSON API."""
         from unittest.mock import patch

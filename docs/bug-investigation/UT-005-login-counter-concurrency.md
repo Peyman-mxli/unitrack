@@ -5,12 +5,12 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Source-supported concurrency risk; reproduction pending
+- **Status:** Confirmed locally; proposed correction implemented; verification pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
 
-I identified a potential reliability gap in the database-backed login throttling and per-account failure counters.
+I confirmed three defects in the database-backed login throttling and per-account failure counters.
 
 ## Root cause / evidence
 
@@ -18,7 +18,7 @@ The account service reads and increments failed_attempts in application memory, 
 
 ## Impact
 
-Lockout and throttling could behave inconsistently under parallel traffic, and conflicts could produce server errors. This is a code-level risk rather than a demonstrated bypass.
+Lockout and throttling could behave inconsistently under parallel traffic, and conflicts could produce server errors. I reproduced lost increments, conflicting initial-row creation and duplicate lock alert calls in controlled SQLite tests. The separate IP limiter risk is not yet reproduced.
 
 ## My proposed fix
 
@@ -31,12 +31,12 @@ Use a disposable account and controlled concurrent test requests. Assert the exp
 ## Resolution record
 
 - [x] Investigation recorded
-- [ ] Reproduce or confirm with the relevant regression test
-- [ ] Implement and review the fix
+- [x] Reproduce or confirm with the relevant regression test
+- [x] Implement correction on investigation branch; verification pending
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix commit:** Pending. **Verification:** Pending. No application change is claimed in this record.
+**Fix:** Implemented alongside this report. **Verification:** Original three tests reproduced defects; corrected tests pending.
 
 ## Affected source
 
@@ -44,3 +44,37 @@ Use a disposable account and controlled concurrent test requests. Assert the exp
 - [app/__init__.py#L924-L978](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/app/__init__.py#L924-L978)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Actual Windows reproduction — 29 November 2026
+
+At [1e784e5](https://github.com/Peyman-mxli/unitrack/commit/1e784e5b9a8e8c72456f074bb3cd74849d692033), I ran three isolated SQLite regression tests using the actual authentication service, independent sessions, synthetic accounts, and mocked email notifications.
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_ut005 -v
+```
+
+```text
+test_ut005_concurrent_failures_preserve_both_increments ... FAIL
+AssertionError: 2 != 3 : Concurrent failed attempts must not lose increments
+
+test_ut005_concurrent_fifth_failure_notifies_once ... FAIL
+AssertionError: 2 != 1 : Only one committed lock transition may send an alert
+
+test_ut005_concurrent_first_failures_create_one_state ... ERROR
+sqlalchemy.exc.IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: login_security_states.user_id
+
+Ran 3 tests in 3.108s
+FAILED (failures=2, errors=1)
+```
+
+These are relevant lines from the actual developer-supplied PowerShell output; machine-specific paths and SQL parameters are omitted. Two notification calls were observed, not actual email delivery. The authentication service was tested directly; a production HTTP status or rate-limiter bypass was not demonstrated.
+
+## Correction under verification
+
+I use a transaction-scoped no-op UPDATE of the existing User row to serialize account security-state mutations, explicitly preserving the profile timestamp. After acquiring the database lock, I refresh the security state before creating it, incrementing it or committing a lock. Only a committed transition returns an email approval token; already-locked requests roll back without generating another token.
+
+I also serialize successful login counter resets and email unlock consumption. A successful password verification cannot clear a competing active lock, and I recheck account activity and the verified password hash before finalizing authentication. Password hash verification remains outside the write lock. Email approval revalidates the current token and expiry after acquiring the account lock; a second approval must not consume the same token again. All mutation exceptions roll back. The five-attempt threshold, five-minute lock duration, 15-minute token expiry and existing POST/CSRF requirements are unchanged. No schema migration or production record changes are included.
+
+I retained the original three tests and added regressions for concurrent email approval, successful password verification overlapping an account lock, and natural lock expiration. All six targeted tests and the full suite await execution; no successful result is claimed.
+
+The independent per-IP count-then-insert limiter remains a separate, source-supported concurrency risk requiring its own controlled reproduction and correction. PostgreSQL/other isolation modes, lock timeouts under production load, actual email delivery and races outside the tested account security paths remain unverified. Application-level transaction locking is not a global guarantee for unrestricted database writes.
