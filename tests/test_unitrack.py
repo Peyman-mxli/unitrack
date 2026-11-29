@@ -1980,6 +1980,62 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(administrator.get(f"/credentials/card/{uid}").status_code, 200)
         self.assertEqual(administrator.get("/credentials/manage").status_code, 200)
 
+    def test_permanent_credential_survives_permanent_role_changes(self):
+        """Role changes must preserve issued QR and manual code, not authorization."""
+        from werkzeug.security import generate_password_hash
+        from app.models.user_model import User
+        from app.models.permanent_credential_model import PermanentCredential
+        from app.models.admin_audit_model import AdminAuditLog
+        from app.services.permanent_credential_service import (
+            permanent_credential_for_user, resolve_permanent_credential,
+        )
+
+        with self.app.app_context():
+            person = User(
+                username="RoleTransitionMember", email="role-transition@example.test",
+                first_name="Role", last_name="Transition", phone="0000000000",
+                role="estudiante", language="es", is_active_user=True,
+                password_hash=generate_password_hash("TestingPassword123!"),
+            )
+            self.db.session.add(person)
+            self.db.session.commit()
+            uid = person.id
+            token, manual_code = permanent_credential_for_user(person)
+            record = self.db.session.get(PermanentCredential, uid)
+            generation, original_hash = record.generation, record.code_hash
+            self.assertEqual(resolve_permanent_credential(token)[0].id, uid)
+            self.assertEqual(resolve_permanent_credential(manual_code)[0].id, uid)
+
+        admin = self._signed_in_client("Admin")
+        url = f"/admin/users/{uid}/change-role"
+        for next_role in ("docente", "personal", "administrativo", "estudiante"):
+            with self.subTest(role=next_role):
+                with admin.get(url) as page:
+                    self.assertEqual(page.status_code, 200)
+                    match = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+                    self.assertIsNotNone(match)
+                    csrf = match.group(1).decode()
+                with admin.post(url, data={"csrf_token": csrf, "role": next_role}) as response:
+                    self.assertEqual(response.status_code, 302)
+                with self.app.app_context():
+                    person = self.db.session.get(User, uid)
+                    self.assertEqual(person.role, next_role)
+                    record = self.db.session.get(PermanentCredential, uid)
+                    self.assertEqual(record.generation, generation)
+                    self.assertEqual(record.code_hash, original_hash)
+                    self.assertEqual(permanent_credential_for_user(person), (token, manual_code))
+                    for value in (token, manual_code):
+                        resolved, _ = resolve_permanent_credential(value)
+                        self.assertEqual(resolved.id, uid)
+                        self.assertEqual(resolved.role, next_role)
+
+        with self.app.app_context():
+            events = self.db.session.execute(self.db.select(AdminAuditLog).where(
+                AdminAuditLog.target_user_id == uid,
+                AdminAuditLog.action == "change_role",
+            )).scalars().all()
+            self.assertEqual(len(events), 4)
+
     def test_permanent_qr_reuses_same_code_for_multiple_visits(self):
         from app.models.user_model import User
         from app.models.access_log_model import AccessLog
