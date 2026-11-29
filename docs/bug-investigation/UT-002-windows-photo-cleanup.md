@@ -47,3 +47,7 @@ Run the named regression on Windows PowerShell 5.1 and the full Windows updater 
 - [tests/test_unitrack.py#L2149-L2236](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/tests/test_unitrack.py#L2149-L2236)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Follow-up CI evidence — 29 November 2026
+
+The [latest Windows job](https://github.com/Peyman-mxli/unitrack/actions/runs/46248878876/job/141302258036) again reported WinError 32 and one failure among 82 tests. The [Linux integration job](https://github.com/Peyman-mxli/unitrack/actions/runs/46248878876/job/141302257774) passed all 82 tests. The issue remains open; no fix is claimed.
