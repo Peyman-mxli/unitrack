@@ -2436,6 +2436,64 @@ class UniTrackTests(unittest.TestCase):
             self.assertEqual(len(logs), 1)
             self.assertIsNotNone(logs[0].checked_out_at)
 
+    def test_visitor_approval_rolls_back_pass_and_request_on_failure(self):
+        """An approval failure must never leave a usable, partially issued pass."""
+        from unittest.mock import patch
+        from sqlalchemy import event
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorRequest, VisitorPass
+        from app.services.visitor_access_service import (
+            request_visitor_access, review_visitor_request,
+        )
+        from app.utils.local_time import campus_now
+
+        with self.app.app_context():
+            visitor = User(username="AtomicApprovalVisitor",
+                email="atomic-approval@example.test", first_name="Atomic",
+                last_name="Visitor", phone="0000000000", role="visitante",
+                language="es", is_active_user=True,
+                password_hash="not-used-in-this-test")
+            self.db.session.add(visitor)
+            self.db.session.commit()
+            uid = visitor.id
+            admin = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            admin_id = admin.id
+            now = campus_now()
+            request_row = request_visitor_access(visitor, "Atomic approval test",
+                now.isoformat(timespec="seconds"),
+                (now + timedelta(hours=24)).isoformat(timespec="seconds"))
+            rid = request_row.id
+
+            def fail_status_write(mapper, connection, target):
+                if target.id == rid and target.status == "approved":
+                    raise RuntimeError("synthetic approval status write failure")
+
+            # Fail the approval-state write, not pass creation or validation.
+            event.listen(VisitorRequest, "before_update", fail_status_write)
+            try:
+                with self.assertRaisesRegex(RuntimeError, "synthetic approval"):
+                    review_visitor_request(rid, admin, True)
+            finally:
+                event.remove(VisitorRequest, "before_update", fail_status_write)
+                self.db.session.rollback()
+
+            self.assertEqual(self.db.session.get(VisitorRequest, rid).status, "pending")
+            count = self.db.session.execute(self.db.select(self.db.func.count(VisitorPass.id))
+                .where(VisitorPass.linked_user_id == uid)).scalar_one()
+            self.assertEqual(count, 0, "Approval failure left a committed visitor pass")
+
+            admin = self.db.session.get(User, admin_id)
+            reviewed = review_visitor_request(rid, admin, True)
+            self.assertEqual(reviewed.status, "approved")
+            self.assertEqual(reviewed.reviewed_by, admin_id)
+            self.assertIsNotNone(reviewed.reviewed_at)
+            with self.assertRaises(ValueError):
+                review_visitor_request(rid, admin, True)
+            count = self.db.session.execute(self.db.select(self.db.func.count(VisitorPass.id))
+                .where(VisitorPass.linked_user_id == uid)).scalar_one()
+            self.assertEqual(count, 1)
+
     def test_registered_visitor_account_requires_admin_permission(self):
         from werkzeug.security import generate_password_hash
         from app.models.user_model import User
