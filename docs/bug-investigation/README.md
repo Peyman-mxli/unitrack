@@ -26,8 +26,8 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-014](UT-014-account-deletion-integrity.md) | Incomplete account deletion dependency handling | High | Source-confirmed incomplete dependency coverage; database reproduction pending |
 | [UT-015](UT-015-notice-read-concurrency.md) | Concurrent notice read receipts | Medium | Source-supported concurrency risk; regression pending |
 | [UT-016](UT-016-remember-me-session.md) | Remember-me behavior conflicts with password-bound session enforcement | Medium | Source-confirmed conflicting behavior; browser reproduction pending |
-| [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Asset restored in GitHub and local visual correction verified; new regression pending |
-| [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Fix implemented; Linux targeted CI passed; local browser verification pending |
+| [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Resolved; local visual/HTTP and Linux/Windows regression passed |
+| [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Technical correction verified; final browser-tab visual check pending |
 
 **16 current findings documented: 7 high, 7 medium, 2 low. These remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
 
@@ -38,7 +38,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-012](UT-012-password-hashing.md) | Explicit salted scrypt hashing and exact password preservation | [5 November fix](https://github.com/Peyman-mxli/unitrack/commit/57118af64983abd4e6e08f4bb467792c2f75a276); targeted test passed; historical plaintext storage not proven |
 | [UT-013](UT-013-password-reuse.md) | Per-account password history and reuse prevention | [7 November fix](https://github.com/Peyman-mxli/unitrack/commit/0f5b391763f65d6a2b6e91c96c95955cb16655f7); targeted test passed |
 
-**Total journal records: 18 (16 open findings and 2 historical improvements with passing targeted tests).** No application changes are made by this documentation update. Local database verification remains separate.
+**Total journal records: 18 (14 other open findings, 1 resolved finding UT-017, 1 technically verified correction UT-018 awaiting final visual evidence, and 2 historical improvements).** Local database verification remains separate.
 
 ## Verified CI evidence
 

@@ -88,3 +88,14 @@ The approved JPEG is now present in `app/static/img/upbc-campus-enhanced.jpg` on
 ## Automated verification — 29 November 2026
 
 The [Linux CI job](https://github.com/Peyman-mxli/unitrack/actions/runs/46254566719/job/141320150755) for commit `8cade658406cfab4878194b6f79bae5fa0b7f10e` explicitly passed `test_public_favicon_and_logo_are_served`; all 83 tests passed. The Windows job still fails on the unrelated existing photograph cleanup issue UT-002. Local browser verification of the updated favicon remains pending.
+
+## Live Windows verification and cross-platform regression — 29 November 2026
+
+After fast-forward synchronization to `688c9f3` with a clean working tree, I executed `scripts/check_homepage_assets.py` against the running local UniTrack instance. Both assets passed their HTTP 200, MIME-type and binary signature checks:
+
+```text
+/static/img/upbc-campus-enhanced.jpg: PASS (HTTP 200)
+/favicon.ico: PASS (HTTP 200)
+```
+
+Both dedicated asset regression tests also passed in [Linux CI](https://github.com/Peyman-mxli/unitrack/actions/runs/46255151985/job/141321981200) and [Windows CI](https://github.com/Peyman-mxli/unitrack/actions/runs/46255151985/job/141321980941). Linux passed all 84 tests; Windows passed 83 of 84, with the pre-existing visitor-photo cleanup failure UT-002. The [security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46255152000) passed. The campus image is already visually verified; the final browser-tab screenshot for the favicon and repository screenshot uploads are still pending. These are verification results, not a claim that the entire application is defect-free.
