@@ -72,3 +72,7 @@ The existing default SQLite database passed the read-only integrity check, retur
 ## Actual homepage verification — defects found
 
 At 01:56:40 and 01:56:56 campus time, the homepage returned 200 while /static/img/upbc-campus-enhanced.jpg and /favicon.ico returned 404. UPBCmark.png and protrack-mx-brand.svg returned 200 or 304; 304 is normal caching. The landing page loads, but two resources fail. See [UT-017](UT-017-missing-campus-image.md) and [UT-018](UT-018-missing-favicon.md). Screenshot pending. The exact local Git revision has not yet been supplied.
+
+## Before-fix visual evidence — 29 November 2026
+
+I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The hero shows the purple fallback gradient without the intended campus photograph; the browser tab displays a generic globe icon. These observations corroborate the previously recorded HTTP 404 responses. The page itself renders normally. A privacy-cropped screenshot was prepared for the repository; binary attachment upload is pending. Intended evidence path: `docs/bug-investigation/evidence/UT-017-UT-018-before-fix.png`. No fix or after-fix verification is claimed.

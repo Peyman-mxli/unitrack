@@ -45,3 +45,7 @@ Open the homepage in Spanish and English. Confirm the image is visible, request 
 - [Reviewed image directory](https://github.com/Peyman-mxli/unitrack/tree/997aca1739db0830a2c4d39e2de9c36a418147fa/app/static/img)
 
 **Fix commit:** Pending. **Evidence:** developer-supplied local Flask terminal output at 01:56:40 and 01:56:56 campus time. Screenshot requested, not yet provided.
+
+## Before-fix visual evidence — 29 November 2026
+
+I captured the public Spanish homepage in Chrome at http://127.0.0.1:5000. The hero shows the purple fallback gradient without the intended campus photograph; the browser tab displays a generic globe icon. These observations corroborate the previously recorded HTTP 404 responses. The page itself renders normally. A privacy-cropped screenshot was prepared for the repository; binary attachment upload is pending. Intended evidence path: `docs/bug-investigation/evidence/UT-017-UT-018-before-fix.png`. No fix or after-fix verification is claimed.
