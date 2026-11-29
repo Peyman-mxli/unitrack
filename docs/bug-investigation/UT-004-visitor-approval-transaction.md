@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Local verification passed 89/89; PR CI pending
+- **Status:** Resolved; local and PR CI passed; merged
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -34,9 +34,9 @@ Inject a failure before the approval transaction commits and verify no pass or a
 - [x] Reproduce or confirm with the relevant regression test
 - [x] Implement correction on test branch
 - [x] Verify regression and full relevant test suite
-- [ ] Record fix commit, CI result and remaining limitations
+- [x] Record fix commit, CI result and remaining limitations
 
-**Fix commit:** [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75). **Verification:** local 89/89 passed; PR CI pending.
+**Fix commit:** [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75). **Verification:** local 89/89 passed; Linux and Windows CI passed; merged in [6e8b8e0](https://github.com/Peyman-mxli/unitrack/commit/6e8b8e07770c36780f3fcee12450c64e6def61b3).
 
 ## Affected source
 
@@ -60,8 +60,8 @@ Direct guest issuance retains its default commit behavior. During request approv
 Actual: 3/3 passed in 2.422 s. Full suite: 89/89 passed in 39.034 s.
 
 
-## UT-004 — Atomic visitor approval, local verification
+## UT-004 — Atomic visitor approval, resolved and merged
 
-At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. PR CI and merge pending. Historical partial passes and other database engines are not verified.
+At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. I verified all PR checks at `2e0b5d8`: [Linux integration](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104102/job/141353250039) 89/89 in 28.142 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104102/job/141353250193) 89/89 in 33.677 s and two pre-merge main synchronization/recovery runs (86/86 in 30.454 s and 29.714 s). The Windows PowerShell 5.1 updater, new-laptop synchronization and locked-folder recovery steps passed. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104092) passed both dependency and committed database/secret-file checks. I merged [PR #4](https://github.com/Peyman-mxli/unitrack/pull/4) into main at [6e8b8e0](https://github.com/Peyman-mxli/unitrack/commit/6e8b8e07770c36780f3fcee12450c64e6def61b3). Post-merge CI is not yet verified; historical partial passes, concurrent deactivation and other database engines remain outside the verified scope. Historical partial passes and other database engines are not verified.
 
 [Actual implementation, test source and results](../testing/2026-11-29-atomic-visitor-approval.md).

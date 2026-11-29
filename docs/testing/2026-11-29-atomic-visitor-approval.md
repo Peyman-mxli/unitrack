@@ -3,7 +3,7 @@
 Date: 29 November 2026
 Implementation: [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75)
 Environment: Windows, PowerShell, Python 3.11 virtual environment, isolated SQLite test database.
-Evidence: developer-supplied console output for reproduction and targeted tests, and final full-suite summary. PR CI pending.
+Evidence: developer-supplied console output for reproduction and targeted tests, and final full-suite summary. PR CI passed; merged into main. See final CI evidence below.
 
 ## Defect and correction
 
@@ -281,7 +281,7 @@ Methods from UniTrackTests, using its isolated fixtures:
 
 ## Coverage and limitations
 
-The regression tests demonstrate rollback after an injected status-write failure, a successful retry, refusal of repeated reviews, concurrent reviews using two independent SQLite sessions with exactly one committed pass, and rejection/invalid-decision behavior. Existing application regressions passed as a suite. The complete local log was not supplied for the 89-test run; individual output and warning counts are not independently inspected. No database migration, production data changes or historical partial-pass cleanup were performed. Other database engines, concurrent account deactivation, and unrestricted direct database writes are outside the verified scenarios. GitHub CI and merge are pending.
+The regression tests demonstrate rollback after an injected status-write failure, a successful retry, refusal of repeated reviews, concurrent reviews using two independent SQLite sessions with exactly one committed pass, and rejection/invalid-decision behavior. Existing application regressions passed as a suite. The complete local log was not supplied for the 89-test run; individual output and warning counts are not independently inspected. No database migration, production data changes or historical partial-pass cleanup were performed. Other database engines, concurrent account deactivation, and unrestricted direct database writes are outside the verified scenarios. I verified all PR checks at `2e0b5d8`: [Linux integration](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104102/job/141353250039) 89/89 in 28.142 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104102/job/141353250193) 89/89 in 33.677 s and two pre-merge main synchronization/recovery runs (86/86 in 30.454 s and 29.714 s). The Windows PowerShell 5.1 updater, new-laptop synchronization and locked-folder recovery steps passed. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46265104092) passed both dependency and committed database/secret-file checks. I merged [PR #4](https://github.com/Peyman-mxli/unitrack/pull/4) into main at [6e8b8e0](https://github.com/Peyman-mxli/unitrack/commit/6e8b8e07770c36780f3fcee12450c64e6def61b3). Post-merge CI is not yet verified; historical partial passes, concurrent deactivation and other database engines remain outside the verified scope.
 
 ## Test inventory
 
