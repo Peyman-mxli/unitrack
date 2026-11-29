@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Reproduced locally; atomic correction implemented on test branch; verification pending
+- **Status:** Local verification passed 89/89; PR CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -33,10 +33,10 @@ Inject a failure before the approval transaction commits and verify no pass or a
 - [x] Investigation recorded
 - [x] Reproduce or confirm with the relevant regression test
 - [x] Implement correction on test branch
-- [ ] Verify regression and full relevant test suite
+- [x] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix commit:** Pending. **Verification:** Pending. No application change is claimed in this record.
+**Fix commit:** [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75). **Verification:** local 89/89 passed; PR CI pending.
 
 ## Affected source
 
@@ -57,4 +57,11 @@ Direct guest issuance retains its default commit behavior. During request approv
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_visitor_approval -v
 ```
 
-Expected: 3 tests pass. Full suite target: 89. Results pending.
+Actual: 3/3 passed in 2.422 s. Full suite: 89/89 passed in 39.034 s.
+
+
+## UT-004 — Atomic visitor approval, local verification
+
+At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. PR CI and merge pending. Historical partial passes and other database engines are not verified.
+
+[Actual implementation, test source and results](../testing/2026-11-29-atomic-visitor-approval.md).

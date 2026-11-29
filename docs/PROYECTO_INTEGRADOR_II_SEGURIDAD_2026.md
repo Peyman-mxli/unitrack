@@ -126,3 +126,8 @@ En **Administrador → Credenciales y visitantes**, el formulario de emisión pe
 Los roles de las cuentas son inmutables, incluso para administradores. Se eliminó el control de cambio de rol y se bloqueó la ruta correspondiente. Para un cambio de función institucional se desactiva la cuenta anterior y se registra otra con el rol autorizado. Las cuentas con credenciales emitidas o historial protegido no pueden eliminarse mediante el flujo normal. La desactivación es reversible. Verificación local de la rama: 86 pruebas correctas en 39.925 s; CI de la solicitud de cambios aprobado e integración en main completada. [Código de pruebas y resultados](testing/2026-11-29-immutable-roles.md).
 
 CI de la solicitud #3: Linux y Windows, 86 pruebas correctas; auditoría de seguridad aprobada. Integrado en main (`028cc59`). Las pruebas posteriores a la integración aún no se han registrado.
+
+
+## Integridad transaccional de visitantes — 29 de noviembre de 2026
+
+La aprobación de solicitudes de visitante y la emisión del pase ahora se guardan en una sola transacción; se revierte la operación completa ante errores y se impide la doble aprobación mediante una actualización condicional. Pruebas locales: 3/3 específicas en 2.422 s y 89/89 generales en 39.034 s. CI e integración pendientes. No se modificaron registros históricos. [Pruebas y código](testing/2026-11-29-atomic-visitor-approval.md).

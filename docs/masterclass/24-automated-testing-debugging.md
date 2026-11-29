@@ -62,7 +62,7 @@ class UniTrackTests(unittest.TestCase):
 
 ## Verified hands-on lab — 29 November 2026
 
-Continue with the [automated testing guide and real source code](../testing/README.md) and [actual 84-test results](../testing/2026-11-29-windows-verification.md). The earlier 82-test report is historical; the latest verified suite contains 84 tests.
+Continue with the [automated testing guide and real source code](../testing/README.md) and [actual 84-test results](../testing/2026-11-29-windows-verification.md). The earlier 82-test report is historical; the then-verified suite contained 84 tests.
 
 
 ## Latest local verification — 29 November 2026
@@ -72,3 +72,10 @@ The immutable-role branch passes 86 tests locally (39.925 s). [New regression te
 ## Cross-platform verification and integration — 29 November 2026
 
 [Pull request #3](https://github.com/Peyman-mxli/unitrack/pull/3) passed all checks at revision `830a899`: [Linux](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573032) ran 86 tests in 16.821 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573195) ran 86 tests in 50.496 s and two additional 84-test runs (48.117 s, 47.652 s), all OK. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620940) succeeded. Merged into main at [028cc59](https://github.com/Peyman-mxli/unitrack/commit/028cc59e416aa07aec0a676aba854901c15a27dc). Local Windows previously passed 86/86 in 39.925 s. UT-001 is resolved under the approved application-level immutable-role policy. Direct database/bulk writes, reversible deactivation, distinct registration identifiers, temporary visitor-pass retirement and privileged provisioning remain limitations/follow-up concerns. Post-merge workflow results are not yet recorded.
+
+
+## UT-004 — Atomic visitor approval, local verification
+
+At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. PR CI and merge pending. Historical partial passes and other database engines are not verified.
+
+[Implementation, test code and results](../testing/2026-11-29-atomic-visitor-approval.md).

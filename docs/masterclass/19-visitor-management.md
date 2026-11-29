@@ -68,3 +68,10 @@ def request_visitor_access(user, purpose, start, end):
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 
 [Return to course index](README.md)
+
+
+## UT-004 — Atomic visitor approval, local verification
+
+At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. PR CI and merge pending. Historical partial passes and other database engines are not verified.
+
+[Implementation, test code and results](../testing/2026-11-29-atomic-visitor-approval.md).

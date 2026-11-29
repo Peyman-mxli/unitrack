@@ -15,7 +15,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-001](UT-001-role-change-qr.md) | Immutable roles / credential consistency | High | Resolved; immutable roles, 86/86 local and PR CI, merged |
 | [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Source-supported concurrency risk; reproduction pending |
-| [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Reproduced locally; atomic correction branch awaiting verification |
+| [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Local 89/89 passed; PR CI pending |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Source-supported concurrency risk; reproduction pending |
 | [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Conditional configuration risk; deployment not inspected |
 | [UT-007](UT-007-dashboard-statistics.md) | Dashboard visitor counts and cross-midnight exits | Medium | Confirmed query behavior; UI regression pending |
@@ -72,3 +72,10 @@ The immutable-role implementation [fd63fe3](https://github.com/Peyman-mxli/unitr
 ## Cross-platform verification and integration — 29 November 2026
 
 [Pull request #3](https://github.com/Peyman-mxli/unitrack/pull/3) passed all checks at revision `830a899`: [Linux](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573032) ran 86 tests in 16.821 s; [Windows updater](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620897/job/141348573195) ran 86 tests in 50.496 s and two additional 84-test runs (48.117 s, 47.652 s), all OK. [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46263620940) succeeded. Merged into main at [028cc59](https://github.com/Peyman-mxli/unitrack/commit/028cc59e416aa07aec0a676aba854901c15a27dc). Local Windows previously passed 86/86 in 39.925 s. UT-001 is resolved under the approved application-level immutable-role policy. Direct database/bulk writes, reversible deactivation, distinct registration identifiers, temporary visitor-pass retirement and privileged provisioning remain limitations/follow-up concerns. Post-merge workflow results are not yet recorded.
+
+
+## UT-004 — Atomic visitor approval, local verification
+
+At [55add52](https://github.com/Peyman-mxli/unitrack/commit/55add521330012c4669e480302ff343a74de5d75), visitor request review claims a pending request before pass issuance and commits pass, status and reviewer metadata together. The original regression failed in 2.238 s (one orphaned pass); all three corrected regressions passed in 2.422 s, and the full Windows suite passed 89/89 in 39.034 s. No database migration was required. PR CI and merge pending. Historical partial passes and other database engines are not verified.
+
+[Implementation, test code and results](../testing/2026-11-29-atomic-visitor-approval.md).
