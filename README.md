@@ -535,3 +535,8 @@ python -m unittest discover -s tests -v
 ```
 
 GitHub Actions runs the isolated tests on `main` and pull requests. Still perform manual end-to-end tests for each role, database persistence, phone camera compatibility, email delivery, security permissions, and real campus network deployment before release.
+
+## Automated testing and verification
+
+- [Testing guide, PowerShell commands and regression source code](docs/testing/README.md)
+- [29 November 2026 Windows test results — 84/84 and CI verification](docs/testing/2026-11-29-windows-verification.md)

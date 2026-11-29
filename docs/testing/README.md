@@ -1,0 +1,206 @@
+# UniTrack — Automated testing and debugging guide
+
+[Project README](../../README.md) | [Investigation journal](../bug-investigation/README.md) | [Lesson 24](../masterclass/24-automated-testing-debugging.md) | [Actual test results](2026-11-29-windows-verification.md)
+
+## Purpose
+
+I use Python's unittest framework and Flask's test client to verify UniTrack without using real university accounts or credentials. The suite at [tests/test_unitrack.py](../../tests/test_unitrack.py) contains 84 integration tests at the verified revision. Test setup creates a temporary SQLite database and synthetic accounts. It also exercises temporary backups and writes synthetic photo files to the project upload directories. Do not run it against a live production deployment or publish sensitive configuration. Use a local development clone and installed dependencies.
+
+## Step 1 — Prepare PowerShell
+
+```powershell
+cd C:\unitrack-new
+git status
+git pull --ff-only origin main
+.\.venv\Scripts\python.exe --version
+.\.venv\Scripts\python.exe -m pip check
+```
+
+Only pull if local changes are protected and no untracked conflicts exist. The recorded environment uses Python 3.11 on Windows. Using the virtual environment executable directly avoids needing to change PowerShell execution policy.
+
+## Step 2 — Run a single regression
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_visitor_photo_upload_private_credential_and_existing_pass_update -v
+```
+
+Parameter meanings:
+
+| Parameter | Function |
+|---|---|
+| -m unittest | Execute Python's test runner |
+| discover | Discover tests automatically |
+| -s tests | Start in the tests directory |
+| -p "test_unitrack.py" | Restrict discovery to this filename |
+| -k name | Select tests whose names match the supplied filter |
+| -v | Show each test name and outcome |
+
+Expected result: Ran 1 test, OK. Before the fix this test failed because a photograph response remained open when Windows tried to remove the replaced file.
+
+## Step 3 — Run the whole suite
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Remove -k to run every discovered test. The Flask server is not needed for test-client integration tests. To save a private local log:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath "$env:TEMP\unitrack-test-results.txt"
+$LASTEXITCODE
+```
+
+Exit code 0 means the runner succeeded. Review warnings even when all tests pass. Redact usernames, absolute private paths, secrets, credentials and sensitive data before publishing.
+
+## Step 4 — Live homepage checks
+
+In the first terminal, start the development server:
+
+```powershell
+.\.venv\Scripts\python.exe run.py
+```
+
+In a second terminal:
+
+```powershell
+cd C:\unitrack-new
+.\.venv\Scripts\python.exe scripts/check_homepage_assets.py
+```
+
+Expected HTTP 200 and correct signatures for the JPEG background and PNG favicon. These are live HTTP smoke tests; they are separate from unittest discovery. Open http://127.0.0.1:5000 and use Ctrl+F5 to verify the browser presentation.
+
+## Step 5 — Understand the actual code
+
+The following excerpts are taken from the verified source revision, not hypothetical examples. They belong inside UniTrackTests and use its existing fixtures.
+
+### Visitor photo regression (UT-002)
+
+```python
+    def test_visitor_photo_upload_private_credential_and_existing_pass_update(self):
+        """Visitor portrait appears on pass and list; only authorized users may view it."""
+        from io import BytesIO
+        from pathlib import Path
+        from PIL import Image
+        from app.models.visitor_access_model import VisitorPass, VisitorPassPhoto
+        from app.services.profile_photo_service import delete_profile_photo
+
+        def portrait(color):
+            output = BytesIO()
+            Image.new("RGB", (140, 160), color).save(output, format="PNG")
+            output.seek(0)
+            return output
+
+        admin = self._signed_in_client("Admin")
+        form_page = admin.get("/credentials/manage")
+        self.assertEqual(form_page.status_code, 200)
+        self.assertIn(b'name="visitor_photo"', form_page.data)
+        token = re.search(rb'name="csrf_token" value="([^"]+)"', form_page.data).group(1).decode()
+
+        created = admin.post("/credentials/visitors/create", data={
+            "csrf_token": token, "full_name": "Visitor Portrait PF",
+            "purpose": "Verify a visitor portrait", "duration": "10m",
+            "visitor_photo": (portrait("green"), "visitor.png"),
+        }, content_type="multipart/form-data")
+        self.assertEqual(created.status_code, 302)
+        self.assertIn("/credentials/visitor-pass/", created.headers["Location"])
+        pass_id = int(created.headers["Location"].rstrip("/").split("/")[-1])
+
+        with self.app.app_context():
+            item = self.db.session.get(VisitorPass, pass_id)
+            photo = self.db.session.get(VisitorPassPhoto, pass_id)
+            self.assertIsNotNone(item)
+            self.assertIsNotNone(photo)
+            self.assertTrue(photo.photo_path.startswith("private_uploads/profile_photos/visitor_"))
+            first_path = photo.photo_path
+            self.assertTrue((Path(self.app.root_path).parent / first_path).is_file())
+
+        pass_page = admin.get(f"/credentials/visitor-pass/{pass_id}")
+        self.assertEqual(pass_page.status_code, 200)
+        self.assertIn(f"/credentials/visitor-photo/{pass_id}".encode(), pass_page.data)
+        self.assertIn(b"Visitor Portrait PF", pass_page.data)
+
+        list_page = admin.get("/credentials/manage")
+        self.assertIn(f"/credentials/visitor-photo/{pass_id}".encode(), list_page.data)
+        self.assertIn(f"/credentials/visitor-qr/{pass_id}".encode(), list_page.data)
+
+        with admin.get(f"/credentials/visitor-photo/{pass_id}") as image_response:
+            self.assertEqual(image_response.status_code, 200)
+            self.assertEqual(image_response.mimetype, "image/jpeg")
+            self.assertIn("no-store", image_response.headers.get("Cache-Control", ""))
+            self.assertTrue(image_response.data.startswith(b"\xff\xd8"))
+        with admin.get(f"/credentials/visitor-qr/{pass_id}") as qr_response:
+            self.assertEqual(qr_response.status_code, 200)
+            self.assertEqual(qr_response.mimetype, "image/png")
+            self.assertTrue(qr_response.data.startswith(b"\x89PNG"))
+
+        non_admin = self._signed_in_client("StudentA")
+        self.assertEqual(non_admin.get(f"/credentials/visitor-photo/{pass_id}").status_code, 403)
+        self.assertEqual(non_admin.get(f"/credentials/visitor-qr/{pass_id}").status_code, 403)
+        self.assertEqual(non_admin.get(f"/credentials/visitor-pass/{pass_id}").status_code, 403)
+        self.assertEqual(non_admin.post(f"/credentials/visitors/{pass_id}/photo", data={
+            "visitor_photo": (portrait("red"), "bad.png")
+        }, content_type="multipart/form-data").status_code, 400)
+
+        updated = admin.post(f"/credentials/visitors/{pass_id}/photo", data={
+            "csrf_token": token,
+            "visitor_photo": (portrait("blue"), "new-photo.png"),
+        }, content_type="multipart/form-data")
+        self.assertEqual(updated.status_code, 302)
+        self.assertIn("#issued-passes", updated.headers["Location"])
+        with self.app.app_context():
+            second_path = self.db.session.get(VisitorPassPhoto, pass_id).photo_path
+            self.assertNotEqual(first_path, second_path)
+            self.assertFalse((Path(self.app.root_path).parent / first_path).exists())
+            self.assertTrue((Path(self.app.root_path).parent / second_path).is_file())
+
+        # Reject fake image uploads without replacing a good stored photo.
+        rejected = admin.post(f"/credentials/visitors/{pass_id}/photo", data={
+            "csrf_token": token,
+            "visitor_photo": (BytesIO(b"Not an image"), "fake.jpg"),
+        }, content_type="multipart/form-data")
+        self.assertEqual(rejected.status_code, 302)
+        with self.app.app_context():
+            self.assertEqual(self.db.session.get(VisitorPassPhoto, pass_id).photo_path, second_path)
+            # Cleanup this test-only image (the test DB itself is isolated).
+            delete_profile_photo(second_path)
+            self.assertFalse((Path(self.app.root_path).parent / second_path).exists())
+```
+
+The context manager closes the streamed response before replacing the old file. Reading .data alone is not sufficient to ensure that the underlying file handle closes. The old-path assertion, no-store header and unauthorized-access assertions remain in place.
+
+### Campus image (UT-017) and favicon (UT-018)
+
+```python
+    def test_public_campus_background_image_is_served(self):
+        """Verify the campus hero JPEG exists and is served as an actual image."""
+        client = self.app.test_client()
+        with client.get("/static/img/upbc-campus-enhanced.jpg") as response:
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.mimetype, "image/jpeg")
+            self.assertTrue(response.get_data().startswith(bytes.fromhex("ffd8ff")))
+
+    def test_public_favicon_and_logo_are_served(self):
+        """Browser favicon and declared public logo must resolve to PNG data."""
+        client = self.app.test_client()
+        for path in ("/favicon.ico", "/static/img/unitrack_logo.png"):
+            with client.get(path) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, "image/png")
+                self.assertTrue(response.get_data().startswith(bytes.fromhex("89504e470d0a1a0a")))
+        for lang in ("es", "en"):
+            with client.get("/?lang=" + lang) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('rel="icon" type="image/png" href="/static/img/unitrack_logo.png"', response.get_data(as_text=True))
+```
+
+A filename in HTML alone does not prove that an image loads. The tests verify the response status, media type and leading binary signature. The favicon test also checks the bilingual HTML declaration.
+
+## Step 6 — Interpret and record results
+
+A passing regression shows a specific tested behavior works. It is not a guarantee that all security or production concurrency risks are eliminated. In CI, verify both platform jobs and security audit. Review the [recorded results](2026-11-29-windows-verification.md) for actual execution evidence.
+
+## References
+
+- [Python unittest](https://docs.python.org/3/library/unittest.html)
+- [Flask testing documentation](https://flask.palletsprojects.com/en/stable/testing/)
+- [GitHub Actions documentation](https://docs.github.com/en/actions)

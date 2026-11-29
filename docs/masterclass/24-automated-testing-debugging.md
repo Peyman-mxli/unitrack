@@ -59,3 +59,7 @@ class UniTrackTests(unittest.TestCase):
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 
 [Return to course index](README.md)
+
+## Verified hands-on lab — 29 November 2026
+
+Continue with the [automated testing guide and real source code](../testing/README.md) and [actual 84-test results](../testing/2026-11-29-windows-verification.md). The earlier 82-test report is historical; the latest verified suite contains 84 tests.

@@ -13,7 +13,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | ID | Finding | Priority | Evidence / status |
 |---|---|---|---|
 | [UT-001](UT-001-role-change-qr.md) | QR credential mismatch after role change | High | Confirmed by source review; runtime regression pending |
-| [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Local reproduction confirmed; response lifecycle correction awaiting verification |
+| [UT-002](UT-002-windows-photo-cleanup.md) | Windows photo deletion and safe-updater CI failure | High | Resolved; local 84/84 and Linux/Windows CI passed |
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Source-supported concurrency risk; reproduction pending |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Confirmed transaction boundary in source; failure injection pending |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Source-supported concurrency risk; reproduction pending |
@@ -29,7 +29,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Resolved; local visual/HTTP and Linux/Windows regression passed |
 | [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Resolved; local HTTP, browser visual and Linux/Windows regression passed |
 
-**16 current findings documented: 7 high, 7 medium, 2 low. These remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
+**16 current findings documented: 7 high, 7 medium, 2 low at initial assessment; 3 are now resolved and 13 remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
 
 ## Historical corrections — implemented and verified in CI
 
@@ -38,7 +38,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-012](UT-012-password-hashing.md) | Explicit salted scrypt hashing and exact password preservation | [5 November fix](https://github.com/Peyman-mxli/unitrack/commit/57118af64983abd4e6e08f4bb467792c2f75a276); targeted test passed; historical plaintext storage not proven |
 | [UT-013](UT-013-password-reuse.md) | Per-account password history and reuse prevention | [7 November fix](https://github.com/Peyman-mxli/unitrack/commit/0f5b391763f65d6a2b6e91c96c95955cb16655f7); targeted test passed |
 
-**Total journal records: 18 (14 open findings, 2 resolved findings UT-017 and UT-018, and 2 historical improvements).** Local database verification remains separate.
+**Total journal records: 18 (13 open findings, 3 resolved findings UT-002, UT-017 and UT-018, and 2 historical improvements).** Local database verification remains separate.
 
 ## Verified CI evidence
 
@@ -60,3 +60,7 @@ I will first resolve UT-002 because it is a demonstrated CI failure on my develo
 ## Safety and disclosure
 
 I use synthetic accounts, isolated test databases and redacted evidence. I do not publish actual tokens, secrets, personal photos, production databases or detailed live exploitation instructions. Potential security issues are described as defensive engineering findings and not claimed to have been exploited in production. This documentation-only commit does not modify app behavior or close any issue.
+
+## Verified resolution — 29 November 2026
+
+I reran the previously failing visitor-photo test locally: before the correction it failed in 3.047 s with WinError 32 and an unclosed-file warning; after the correction it passed in 3.109 s. I then ran the full local Windows suite at `b4277e1`: all 84 tests passed in 38.353 s. GitHub Actions independently confirmed Linux 84/84 (23.286 s), a successful Windows updater job (84/84 in three reported runs: 49.822 s, 53.678 s and 47.426 s), and a successful security audit. [Fix commit](https://github.com/Peyman-mxli/unitrack/commit/b4277e1af1d2ea495574a0a6043dfb143b01ee80) · [Linux integration job](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204231/job/141328435998) · [Windows updater job](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204231/job/141328435688) · [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46257204269). Both homepage asset regressions also passed. The test-client response lifecycle correction resolves the demonstrated Windows CI defect; simultaneous production photo reads and durable cleanup after deletion failure are not validated by this result. Four unrelated static-file ResourceWarnings and email configuration/fallback log entries were observed in the local full run. See the [testing guide](../testing/README.md) and [test report](../testing/2026-11-29-windows-verification.md). The tests use isolated SQLite data; test-generated private image files can still be written under the project tree. No real photos or secrets are published.
