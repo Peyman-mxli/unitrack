@@ -1,5 +1,5 @@
 """Permanent university cards, approved QR rotation and temporary visitor passes."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 import qrcode
@@ -15,7 +15,7 @@ from app.services.permanent_credential_service import (
 )
 from app.services.visitor_access_service import (
     issue_visitor_pass, visitor_token, visitor_code,
-    request_visitor_access, review_visitor_request,
+    request_visitor_access, review_visitor_request, build_visitor_access_snapshot,
 )
 from app.utils.local_time import campus_now
 from app.services.profile_photo_service import save_profile_photo, delete_profile_photo
@@ -512,19 +512,72 @@ def revoke_guest(pass_id):
     return redirect(url_for("credential.manage"))
 
 
+def _history_date():
+    value = request.args.get("date", "").strip()
+    try:
+        return value, datetime.strptime(value, "%m/%d/%Y").date() if value else None, ""
+    except ValueError:
+        return value, None, "Fecha no válida. Usa MM/DD/AAAA."
+
+
+def _visitor_owned_passes():
+    if current_user.role != "visitante" or not current_user.is_active_user:
+        abort(403)
+    return db.session.execute(db.select(VisitorPass).where(
+        VisitorPass.linked_user_id == current_user.id
+    ).order_by(VisitorPass.id.desc())).scalars().all()
+
+
+def _visitor_history_context(passes, page_url, live_url):
+    value, selected, error = _history_date()
+    snapshot = build_visitor_access_snapshot(passes, selected)
+    return dict(
+        current_access_status=snapshot["status"],
+        latest_record=snapshot["records"][0] if snapshot["records"] else {},
+        access_events=snapshot["events"],
+        access_event_counts=snapshot["event_counts"],
+        selected_date=value, date_filter_error=error,
+        history_page_url=page_url, live_history_url=live_url,
+    )
+
+
+def _visitor_live_response(passes):
+    _, selected, error = _history_date()
+    if error:
+        abort(400)
+    response = jsonify(build_visitor_access_snapshot(passes, selected))
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    return response
+
+
 @credential_bp.route("/visitor")
 @login_required
 def visitor():
-    if current_user.role != "visitante":
-        abort(403)
+    passes = _visitor_owned_passes()
     requests = db.session.execute(db.select(VisitorRequest).where(
         VisitorRequest.user_id == current_user.id
     ).order_by(VisitorRequest.id.desc())).scalars().all()
-    passes = db.session.execute(db.select(VisitorPass).where(
-        VisitorPass.linked_user_id == current_user.id
-    ).order_by(VisitorPass.id.desc())).scalars().all()
     return render_template("credential_visitor.html", requests=requests, passes=passes,
-                           current_time=campus_now())
+                           current_time=campus_now(),
+                           **_visitor_history_context(passes, url_for("credential.visitor"),
+                                                      url_for("credential.visitor_live")))
+
+
+@credential_bp.route("/visitor/live")
+@login_required
+def visitor_live():
+    return _visitor_live_response(_visitor_owned_passes())
+
+
+@credential_bp.route("/visitor-pass/<int:pass_id>/live")
+@login_required
+def visitor_pass_live(pass_id):
+    item = db.session.get(VisitorPass, pass_id)
+    if item is None:
+        abort(404)
+    if not _can_view_visitor_pass(item):
+        abort(403)
+    return _visitor_live_response([item])
 
 
 @credential_bp.route("/visitor/request", methods=["POST"])
@@ -581,11 +634,10 @@ def visitor_pass(pass_id):
     from app.routes.student_views import generate_qr_image_data_uri
     token = visitor_token(item)
     qr_image = generate_qr_image_data_uri(token)
-    history = db.session.execute(db.select(VisitorAccessLog).where(
-        VisitorAccessLog.pass_id == item.id
-    ).order_by(VisitorAccessLog.id.desc())).scalars().all()
     has_photo = db.session.get(VisitorPassPhoto, item.id) is not None
     return render_template("credential_visitor_pass.html", item=item, qr_image=qr_image,
                            has_photo=has_photo,
-                           code=visitor_code(item), history=history, now=campus_now(),
-                           can_manage=_admin())
+                           code=visitor_code(item), now=campus_now(), can_manage=_admin(),
+                           **_visitor_history_context([item],
+                               url_for("credential.visitor_pass", pass_id=item.id),
+                               url_for("credential.visitor_pass_live", pass_id=item.id)))
