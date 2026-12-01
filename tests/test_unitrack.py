@@ -1035,6 +1035,96 @@ class UniTrackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_profile_photo(photo(bytes(huge), "huge.png"), kind="test")
 
+    def test_cloud_photo_reads_require_authorization_and_fail_closed(self):
+        """All three real photo routes use an injected mock only after authorization."""
+        from io import BytesIO
+        from uuid import uuid4
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorPass, VisitorPassPhoto
+        from app.services.cloud_photo_response import EXTENSION
+        from app.services.supabase_photo_storage import StorageError
+
+        profile = "photos/profile_" + uuid4().hex + ".jpg"
+        visitor = "photos/visitor_" + uuid4().hex + ".jpg"
+        output = BytesIO()
+        Image.new("RGB", (12, 12), "blue").save(output, format="JPEG")
+        jpeg = output.getvalue()
+        backend = Mock()
+        backend.download.return_value = jpeg
+        with self.app.app_context():
+            student = self.db.session.execute(self.db.select(User).where(
+                User.username == "StudentA")).scalar_one()
+            admin_user = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            uid, previous = student.id, student.photo_path
+            student.photo_path = "supabase:" + profile
+            item = VisitorPass(linked_user_id=uid, full_name="Synthetic photo test",
+                               purpose="Offline authorization test", issued_by=admin_user.id,
+                               nonce=uuid4().hex, starts_at=datetime.utcnow(),
+                               expires_at=datetime.utcnow() + timedelta(hours=1))
+            self.db.session.add(item)
+            self.db.session.flush()
+            pid = item.id
+            self.db.session.add(VisitorPassPhoto(pass_id=pid, photo_path="supabase:" + visitor))
+            self.db.session.commit()
+        account_route = "/account/profile-photo"
+        card_route = f"/credentials/photo/{uid}"
+        visitor_route = f"/credentials/visitor-photo/{pid}"
+        try:
+            student_client = self._signed_in_client("StudentA")
+            teacher_client = self._signed_in_client("TeacherA")
+            admin = self._signed_in_client("Admin")
+            anonymous = self.app.test_client()
+            self.assertNotIn(EXTENSION, self.app.extensions)
+            self.assertEqual(student_client.get(account_route).status_code, 503)
+            with patch.dict(self.app.extensions, {EXTENSION: backend}):
+                for route in (account_route, card_route, visitor_route):
+                    self.assertIn(anonymous.get(route).status_code, (302, 401, 403))
+                self.assertEqual(teacher_client.get(card_route).status_code, 403)
+                self.assertEqual(teacher_client.get(visitor_route).status_code, 403)
+                backend.download.assert_not_called()
+
+                for client, route, name in (
+                    (student_client, account_route, profile),
+                    (student_client, card_route, profile),
+                    (admin, card_route, profile),
+                    (student_client, visitor_route, visitor),
+                    (admin, visitor_route, visitor),
+                ):
+                    with client.get(route) as response:
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.data, jpeg)
+                        self.assertEqual(response.mimetype, "image/jpeg")
+                        self.assertTrue(response.cache_control.private)
+                        self.assertTrue(response.cache_control.no_store)
+                        self.assertEqual(response.cache_control.max_age, 0)
+                        backend.download.assert_called_with(name)
+
+                backend.download.reset_mock()
+                with patch.dict(self.app.config, {"ADMIN_MFA_REQUIRED": True}):
+                    self.assertIn(admin.get(card_route).status_code, (302, 403))
+                    self.assertIn(admin.get(visitor_route).status_code, (302, 403))
+                    backend.download.assert_not_called()
+
+                backend.download.side_effect = StorageError("synthetic upstream failure")
+                response = student_client.get(account_route)
+                self.assertEqual(response.status_code, 503)
+                self.assertNotIn(b"synthetic upstream failure", response.data)
+                backend.download.reset_mock()
+                with self.app.app_context():
+                    self.db.session.get(User, uid).photo_path = "supabase:photos/../invalid.jpg"
+                    self.db.session.commit()
+                self.assertEqual(student_client.get(account_route).status_code, 404)
+                backend.download.assert_not_called()
+        finally:
+            with self.app.app_context():
+                self.db.session.get(User, uid).photo_path = previous
+                self.db.session.delete(self.db.session.get(VisitorPassPhoto, pid))
+                self.db.session.delete(self.db.session.get(VisitorPass, pid))
+                self.db.session.commit()
+
     def test_private_profile_photos_require_login_and_owner(self):
         """Private photos must never be accessible as anonymous static files."""
         from io import BytesIO
