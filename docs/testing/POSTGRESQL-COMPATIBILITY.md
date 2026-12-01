@@ -513,3 +513,15 @@ All six subtest scenarios passed:
 Four expected exceptions were logged by the student and visitor routes during deliberate failure injection: two synthetic failures before commit and two synthetic errors after commit. The test verified the persisted reference, exact photograph bytes through authorized read routes, private cache policy, and retention of all existing objects without cloud deletion. This demonstrates the exercised transaction behavior with real SQLite transactions and a mock Storage backend, not a live distributed transaction guarantee. No private terminal paths or credentials are reproduced here.
 
 Next: run the full SQLite and PostgreSQL regression suites on disposable test environments, including both new cloud-photo integration tests. The 12 offline transport tests and eight offline write-service tests have already passed. Cloud runtime configuration, live application-level synthetic verification, orphan reconciliation, fresh backup, cloud migration and explicit production cutover remain pending. No actual records or photographs were transferred and Render was not modified.
+
+### Full SQLite regression after cloud photograph integration — PASS
+
+I synchronized revision [acd9fa8](https://github.com/Peyman-mxli/unitrack/commit/acd9fa88a4890e29d00113d4c06a6382e163d884) and ran the full `test_unitrack.py` application suite from a detached temporary worktree.
+
+```text
+Ran 112 tests in 64.704s
+
+OK
+```
+
+The previous 110-test SQLite baseline increased to 112 with the two new cloud photo integration tests. All 112 passed. This verifies the tested local behavior and mock-backed cloud authorization and transaction cases. The separate offline transport and write-service tests are not included in this count. The next gate is the isolated PostgreSQL regression. No production configuration or actual photograph data was changed.
