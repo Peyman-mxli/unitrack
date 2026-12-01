@@ -333,6 +333,352 @@ class UniTrackTests(unittest.TestCase):
                 ))
                 self.db.session.commit()
 
+    def _ut005_concurrent_failed_logins(self, name, initial_count, expected_count,
+                                       expected_alerts):
+        """Exercise the actual authentication service with independent DB sessions."""
+        import hashlib
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, BrokenBarrierError
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.routes.auth_routes import authenticate_user
+        from app.utils.security import hash_password
+
+        with self.app.app_context():
+            user = User(username=name, email=name.lower() + "@example.test",
+                        first_name="Concurrency", last_name="Test",
+                        phone="0000000000", role="estudiante", language="es",
+                        is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            email = user.email
+            if initial_count is not None:
+                self.db.session.add(LoginSecurityState(user_id=uid,
+                                                       failed_attempts=initial_count))
+            self.db.session.commit()
+
+        start_gate = Barrier(2)
+        insert_gate = Barrier(2)
+        original_add = self.db.session.add
+
+        def overlap_add(instance, *args, **kwargs):
+            if isinstance(instance, LoginSecurityState) and instance.user_id == uid:
+                try:
+                    insert_gate.wait(timeout=3)
+                except BrokenBarrierError:
+                    # A future implementation may serialize creation first.
+                    pass
+            return original_add(instance, *args, **kwargs)
+
+        def reject(alias):
+            with self.app.app_context():
+                # Keep the initially read ORM object alive through the call,
+                # reproducing stale per-session state before either writes.
+                snapshot = self.db.session.get(LoginSecurityState, uid)
+                self.assertEqual(snapshot.failed_attempts if snapshot else None,
+                                 initial_count)
+                start_gate.wait(timeout=10)
+                user, error = authenticate_user(alias, "synthetic-wrong-password")
+                return user is None, error
+
+        with patch("app.routes.auth_routes.send_login_lock_alert") as alert:
+            with patch.object(self.db.session, "add", side_effect=overlap_add):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    futures = [pool.submit(reject, alias) for alias in (name, email)]
+                    outcomes = [future.result(timeout=20) for future in futures]
+            self.assertEqual(outcomes, [(True, "Invalid login credentials")] * 2)
+            with self.app.app_context():
+                state = self.db.session.get(LoginSecurityState, uid)
+                self.assertIsNotNone(state)
+                self.assertEqual(state.failed_attempts, expected_count,
+                                 "Concurrent failed attempts must not lose increments")
+                if expected_alerts:
+                    self.assertIsNotNone(state.locked_until)
+                    self.assertGreater(state.locked_until, datetime.utcnow())
+                    self.assertEqual(alert.call_count, expected_alerts,
+                                     "Only one committed lock transition may send an alert")
+                    token = alert.call_args.args[1]
+                    self.assertEqual(state.unlock_token_hash,
+                                     hashlib.sha256(token.encode("ascii")).hexdigest())
+                else:
+                    self.assertIsNone(state.locked_until)
+                    self.assertEqual(alert.call_count, 0)
+
+    def test_ut005_concurrent_first_failures_create_one_state(self):
+        """Concurrent first failures must create one row without losing attempts."""
+        self._ut005_concurrent_failed_logins("UT005FirstFailure", None, 2, 0)
+
+    def test_ut005_concurrent_failures_preserve_both_increments(self):
+        """Two bad attempts after one previous failure must count as three."""
+        self._ut005_concurrent_failed_logins("UT005LostIncrement", 1, 3, 0)
+
+    def test_ut005_concurrent_fifth_failure_notifies_once(self):
+        """Two failures at the lock threshold must send only one valid alert."""
+        self._ut005_concurrent_failed_logins("UT005LockTransition", 4, 5, 1)
+
+    def test_ut005_concurrent_email_unlock_consumed_once(self):
+        """Two approval operations must not both consume a one-use token."""
+        import hashlib
+        import secrets
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, local
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.services import account_security_service as security
+        from app.utils.security import hash_password
+
+        token = secrets.token_urlsafe(32)
+        with self.app.app_context():
+            user = User(username="UT005UnlockRace", email="ut005-unlock@example.test",
+                        first_name="Unlock", last_name="Test", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            self.db.session.add(LoginSecurityState(
+                user_id=uid, failed_attempts=5,
+                locked_until=datetime.utcnow() + timedelta(minutes=5),
+                unlock_token_hash=hashlib.sha256(token.encode("ascii")).hexdigest(),
+                unlock_expires_at=datetime.utcnow() + timedelta(minutes=15)))
+            self.db.session.commit()
+
+        gate = Barrier(2)
+        thread_state = local()
+        original = security._unlock_state
+
+        def overlap_validation(value, *args, **kwargs):
+            state = original(value, *args, **kwargs)
+            if not getattr(thread_state, "validated", False):
+                thread_state.validated = True
+                self.assertIsNotNone(state)
+                gate.wait(timeout=10)
+            return state
+
+        def approve():
+            with self.app.app_context():
+                return security.approve_email_unlock(token)
+
+        with patch.object(security, "_unlock_state", side_effect=overlap_validation):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(approve) for _ in range(2)]
+                outcomes = [future.result(timeout=20) for future in futures]
+        self.assertCountEqual(outcomes, [True, False])
+        with self.app.app_context():
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 0)
+            self.assertIsNone(state.locked_until)
+            self.assertIsNone(state.unlock_token_hash)
+            self.assertIsNone(state.unlock_expires_at)
+
+    def test_ut005_correct_password_cannot_clear_concurrent_lock(self):
+        """A password checked before a competing lock must not clear that lock."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.routes import auth_routes
+        from app.utils.security import hash_password, verify_password
+
+        password = "SyntheticTestPassword123!"
+        name = "UT005SuccessRace"
+        with self.app.app_context():
+            user = User(username=name, email="ut005-success@example.test",
+                        first_name="Success", last_name="Race", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password(password))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            self.db.session.add(LoginSecurityState(user_id=uid, failed_attempts=4))
+            self.db.session.commit()
+
+        checked = Event()
+        resume = Event()
+
+        def pause_correct_check(stored_hash, candidate):
+            valid = verify_password(stored_hash, candidate)
+            if candidate == password:
+                checked.set()
+                if not resume.wait(timeout=10):
+                    raise AssertionError("Timed out waiting for competing lock")
+            return valid
+
+        def correct_login():
+            with self.app.app_context():
+                user, error = auth_routes.authenticate_user(name, password)
+                return user is None, error
+
+        with patch.object(auth_routes, "verify_password", side_effect=pause_correct_check):
+            with patch.object(auth_routes, "send_login_lock_alert") as alert:
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    future = pool.submit(correct_login)
+                    try:
+                        self.assertTrue(checked.wait(timeout=10))
+                        with self.app.app_context():
+                            user, error = auth_routes.authenticate_user(name, "synthetic-wrong-password")
+                            self.assertIsNone(user)
+                            self.assertEqual(error, "Invalid login credentials")
+                    finally:
+                        resume.set()
+                    self.assertEqual(future.result(timeout=20),
+                                     (True, "Invalid login credentials"))
+                self.assertEqual(alert.call_count, 1)
+        with self.app.app_context():
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 5)
+            self.assertGreater(state.locked_until, datetime.utcnow())
+            self.assertIsNotNone(state.unlock_token_hash)
+
+    def test_ut005_expired_lock_starts_fresh_counter(self):
+        """A naturally expired five-minute lock must allow a new failure cycle."""
+        from app.models.user_model import User
+        from app.models.login_security_model import LoginSecurityState
+        from app.services.account_security_service import record_failed_login
+        from app.utils.security import hash_password
+
+        with self.app.app_context():
+            user = User(username="UT005ExpiredLock", email="ut005-expired@example.test",
+                        first_name="Expired", last_name="Lock", phone="0000000000",
+                        role="estudiante", language="es", is_active_user=True,
+                        password_hash=hash_password("SyntheticTestPassword123!"))
+            self.db.session.add(user)
+            self.db.session.flush()
+            uid = user.id
+            now = datetime.utcnow()
+            self.db.session.add(LoginSecurityState(
+                user_id=uid, failed_attempts=5,
+                locked_until=now - timedelta(seconds=1),
+                unlock_token_hash="a" * 64,
+                unlock_expires_at=now + timedelta(minutes=10)))
+            self.db.session.commit()
+            self.assertIsNone(record_failed_login(user, now=now))
+            state = self.db.session.get(LoginSecurityState, uid)
+            self.assertEqual(state.failed_attempts, 1)
+            self.assertIsNone(state.locked_until)
+            self.assertIsNone(state.unlock_token_hash)
+            self.assertIsNone(state.unlock_expires_at)
+
+    def test_ut005_ip_login_limit_concurrent_requests(self):
+        """The existing per-IP login limit must hold across independent requests."""
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, BrokenBarrierError
+        from unittest.mock import patch
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.217"
+        independent_ip = "192.0.2.218"
+        limit = 12
+        with self.app.app_context():
+            self.db.session.execute(self.db.delete(AuthAttempt).where(
+                AuthAttempt.ip_address.in_([ip, independent_ip])))
+            now = datetime.utcnow()
+            for _ in range(limit - 1):
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="login", attempted_at=now))
+            self.db.session.commit()
+
+        start_gate = Barrier(2)
+        insert_gate = Barrier(2)
+        original_add = self.db.session.add
+
+        def overlap_insert(instance, *args, **kwargs):
+            if (isinstance(instance, AuthAttempt) and
+                    instance.ip_address == ip and instance.action == "login"):
+                try:
+                    insert_gate.wait(timeout=3)
+                except BrokenBarrierError:
+                    # A serialized implementation can reach this point once.
+                    pass
+            return original_add(instance, *args, **kwargs)
+
+        def request_login():
+            client = self.app.test_client()
+            start_gate.wait(timeout=10)
+            return client.post("/auth/login", json={
+                "login": "ut005-no-such-user@example.test",
+                "password": "synthetic-invalid-password",
+            }, environ_overrides={"REMOTE_ADDR": ip}).status_code
+
+        with patch.object(self.db.session, "add", side_effect=overlap_insert):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [pool.submit(request_login) for _ in range(2)]
+                outcomes = [future.result(timeout=20) for future in futures]
+
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip,
+                    AuthAttempt.action == "login")).scalar_one()
+        self.assertEqual(count, limit,
+                         f"IP limiter exceeded configured capacity: {outcomes}")
+        self.assertCountEqual(outcomes, [401, 429])
+
+        independent = self.app.test_client().post("/auth/login", json={
+            "login": "ut005-no-such-user@example.test",
+            "password": "synthetic-invalid-password",
+        }, environ_overrides={"REMOTE_ADDR": independent_ip})
+        self.assertEqual(independent.status_code, 401)
+
+    def test_ut005_ip_window_and_action_isolation(self):
+        """Old attempts and other action buckets must not exhaust a login window."""
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.219"
+        with self.app.app_context():
+            now = datetime.utcnow()
+            for _ in range(12):
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="login",
+                    attempted_at=now - timedelta(minutes=2)))
+                self.db.session.add(AuthAttempt(
+                    ip_address=ip, action="recovery", attempted_at=now))
+            self.db.session.commit()
+
+        response = self.app.test_client().post("/auth/login", json={
+            "login": "ut005-no-such-user@example.test",
+            "password": "synthetic-invalid-password",
+        }, environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 401)
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip, AuthAttempt.action == "login",
+                    AuthAttempt.attempted_at >= datetime.utcnow() - timedelta(seconds=60)
+                )).scalar_one()
+            self.assertEqual(count, 1)
+
+    def test_ut005_ip_reservation_failure_denies_request_and_rolls_back(self):
+        """A failed reservation must not admit the request or retain partial writes."""
+        from unittest.mock import patch
+        from sqlalchemy.exc import SQLAlchemyError
+        from app.models.auth_attempt_model import AuthAttempt
+
+        ip = "192.0.2.220"
+        client = self.app.test_client()
+        payload = {"login": "ut005-no-such-user@example.test",
+                   "password": "synthetic-invalid-password"}
+        with patch.object(self.db.session, "commit",
+                          side_effect=SQLAlchemyError("Synthetic reservation failure")):
+            response = client.post("/auth/login", json=payload,
+                                   environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 503)
+        with self.app.app_context():
+            count = self.db.session.execute(self.db.select(
+                self.db.func.count(AuthAttempt.id)).where(
+                    AuthAttempt.ip_address == ip, AuthAttempt.action == "login"
+                )).scalar_one()
+            self.assertEqual(count, 0)
+
+        response = client.post("/auth/login", json=payload,
+                               environ_overrides={"REMOTE_ADDR": ip})
+        self.assertEqual(response.status_code, 401)
+
     def test_password_history_rejects_previous_passwords_after_multiple_changes(self):
         """An account cannot revert to an earlier password, even via JSON API."""
         from unittest.mock import patch

@@ -99,8 +99,11 @@ def authenticate_user(login_value, password):
     if is_login_locked(user):
         return None, "Invalid login credentials"
 
-    if not verify_password(user.password_hash, password):
-        approval_token = record_failed_login(user)
+    # Hash verification stays outside the database write lock. The security
+    # service revalidates this hash and the account state before committing.
+    checked_hash = user.password_hash
+    if not verify_password(checked_hash, password):
+        approval_token = record_failed_login(user, expected_password_hash=checked_hash)
         if approval_token:
             try:
                 send_login_lock_alert(user, approval_token)
@@ -108,7 +111,8 @@ def authenticate_user(login_value, password):
                 current_app.logger.exception("Login lock alert could not be delivered")
         return None, "Invalid login credentials"
 
-    clear_failed_logins(user)
+    if not clear_failed_logins(user, expected_password_hash=checked_hash):
+        return None, "Invalid login credentials"
     return user, None
 
 
