@@ -599,3 +599,15 @@ Photograph migration inventory: PASS (read-only; no uploads)
 ```
 
 The eight referenced photographs fit the validated cloud object-name and JPEG requirements without re-encoding. All 13 originals remain preserved. The supplied output pertains to the preserved recovery snapshot, not a fresh production backup. No data was uploaded, deleted or modified. Next: implement and test an explicit two-phase reference migration using generated records and images, verifying exact readback before any reference is changed, atomic compare-and-update, rollback, and retention after uncertain outcomes. Production transfer remains unauthorized.
+
+### Synthetic photograph reference migration — SQLite PASS
+
+I ran the nine synthetic reference migration tests introduced in [70416bd](https://github.com/Peyman-mxli/unitrack/commit/70416bd77fcd48798fbf25e27420ec605c7de736). The supplied terminal summary was:
+
+```text
+Ran 9 tests in 0.092s
+
+OK
+```
+
+The suite exercises exact-byte verification before reference changes, incomplete and duplicate plan rejection, invalid JPEG rejection, late upload/readback failures, stale inventory detection, rollback after an injected final SQL update failure, and protection against object overwrite. It uses an isolated in-memory SQLite database and mocked Storage. The next gate is to exercise the same nine cases using actual PostgreSQL transactions in a fresh local synthetic database. No actual recovery data, cloud uploads, or production changes are authorized by these results.
