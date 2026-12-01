@@ -19,6 +19,7 @@ import psycopg2
 from psycopg2 import sql
 from sqlalchemy import create_engine, text, select
 from sqlalchemy.engine import URL
+from sqlalchemy.pool import NullPool
 
 from rehearse_recovery_migration import (
     HOST as LOCAL_HOST, PORT as LOCAL_PORT, USER as LOCAL_USER,
@@ -140,6 +141,7 @@ def main():
 
         with source_engine.connect() as source, local_engine.connect() as local:
             local.execute(text("SET TRANSACTION READ ONLY"))
+            local.execute(text("SET LOCAL DateStyle = 'ISO, YMD'"))
             require(source.exec_driver_sql("PRAGMA integrity_check").all() == [("ok",)],
                     "SQLite integrity failure")
             require(not source.exec_driver_sql("PRAGMA foreign_key_check").all(), "SQLite foreign key violation")
@@ -201,6 +203,15 @@ def main():
                         WHERE n.nspname='unitrack' AND c.relkind='r' AND c.relrowsecurity
                         AND NOT c.relforcerowsecurity AND pg_get_userbyid(c.relowner)='unitrack_owner'""")
                     require(cur.fetchone()[0] == EXPECTED_TABLES, "Unexpected RLS or owner configuration")
+                    cur.execute("""SELECT count(*) FROM pg_policies WHERE schemaname='unitrack'
+                        AND policyname='runtime_backend' AND roles=ARRAY['unitrack_runtime']::name[]
+                        AND cmd='ALL' AND qual='true' AND with_check='true'""")
+                    require(cur.fetchone()[0] == EXPECTED_TABLES, "Unexpected backend RLS policies")
+                    cur.execute("""SELECT count(*) FROM pg_roles WHERE rolname IN
+                        ('anon','authenticated','authenticator','service_role')
+                        AND (has_schema_privilege(oid,'unitrack','USAGE')
+                             OR has_schema_privilege(oid,'unitrack','CREATE'))""")
+                    require(cur.fetchone()[0] == 0, "Unexpected API role schema access")
                     cur.execute("""SELECT public,file_size_limit,allowed_mime_types
                         FROM storage.buckets WHERE id='unitrack-photos'""")
                     require(cur.fetchone() == (False, 5242880, ["image/jpeg"]), "Unexpected private bucket configuration")
@@ -215,9 +226,9 @@ def main():
                                   query={"sslmode": "verify-full", "sslrootcert": str(certificate),
                                          "connect_timeout": "15"})
             cloud_engine = create_engine(cloud_url("postgres", admin_password),
-                                         hide_parameters=True)
+                                         hide_parameters=True, poolclass=NullPool)
             runtime_engine = create_engine(cloud_url(RUNTIME, runtime_password),
-                                           hide_parameters=True)
+                                           hide_parameters=True, poolclass=NullPool)
             del admin_password, runtime_password
             verify_managed_database(runtime_engine, metadata)
             with runtime_engine.connect() as conn:
@@ -245,6 +256,7 @@ def main():
                 require(tuple(destination.execute(text("SELECT current_user,current_schema()")).one())
                         == ("unitrack_owner", SCHEMA), "Wrong transfer role")
                 destination.execute(text("SET LOCAL lock_timeout = '15s'"))
+                destination.execute(text("SET LOCAL DateStyle = 'ISO, YMD'"))
                 destination.execute(text("LOCK TABLE " + ", ".join(
                     qualified(destination, t.name) for t in metadata.sorted_tables) + " IN ACCESS EXCLUSIVE MODE"))
                 require(count_rows(destination, metadata) == dict.fromkeys(counts, 0),
@@ -288,6 +300,7 @@ def main():
 
                 stage = "transactional sequence alignment"
                 sequence_count = 0
+                sequence_states = {}
                 for table in metadata.sorted_tables:
                     for column in table.primary_key.columns:
                         sequence = destination.execute(text("SELECT pg_get_serial_sequence(:table,:column)"),
@@ -304,9 +317,12 @@ def main():
                                     historical.get(table.name, 0) or 0)
                         require(type(floor) is int and floor >= 0, "Unexpected sequence floor")
                         name = qualified(destination, row[1])
+                        require(tuple(destination.execute(text("SELECT last_value,is_called FROM " + name)).one())
+                                == (1, False), "Cloud sequence is not at its unused initial state")
                         destination.execute(text("ALTER SEQUENCE " + name + " RESTART WITH " + str(floor + 1)))
                         require(tuple(destination.execute(text("SELECT last_value,is_called FROM " + name)).one())
                                 == (floor + 1, False), "Sequence restart mismatch")
+                        sequence_states[row[1]] = (floor + 1, False)
                         sequence_count += 1
                 require(sequence_count == 22, "Unexpected sequence inventory")
                 read_cloud_rows(destination, metadata, expected)
@@ -329,6 +345,11 @@ def main():
                 admin.execute(text("SET TRANSACTION READ ONLY"))
                 objects = set(admin.execute(text("SELECT name FROM storage.objects WHERE bucket_id='unitrack-photos'")).scalars())
                 require(objects == {p.object_name for p in plan}, "Unexpected bucket object inventory")
+                admin.execute(text("SET LOCAL ROLE unitrack_owner"))
+                for sequence_name, state in sequence_states.items():
+                    actual = tuple(admin.execute(text("SELECT last_value,is_called FROM " +
+                                      qualified(admin, sequence_name))).one())
+                    require(actual == state, "Committed sequence state differs")
             require(digest(snapshot) == baseline and manifest(photo_root) == photos and digest(key) == key_digest,
                     "Recovery files changed after transfer")
             print("PASS: all 146 records, eight cloud photograph references and exact bytes verified by fresh connections", flush=True)
