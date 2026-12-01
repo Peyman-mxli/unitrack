@@ -9,21 +9,45 @@ from datetime import datetime, timedelta
 class UniTrackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from pathlib import Path
+        from unittest.mock import patch
+
         cls.folder = tempfile.TemporaryDirectory(prefix="unitrack-tests-")
-        os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(cls.folder.name, "test.db").replace("\\", "/")
-        os.environ["FLASK_DEBUG"] = "False"
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.database_path = (Path(cls.folder.name) / "test.db").resolve()
+        database_url = "sqlite:///" + cls.database_path.as_posix()
+        env = patch.dict(os.environ, {
+            "DATABASE_URL": database_url,
+            "FLASK_DEBUG": "False",
+            "UNITRACK_DATABASE_MODE": "bootstrap",
+            "UNITRACK_PHOTO_STORAGE_MODE": "local",
+        })
+        env.start()
+        cls.addClassCleanup(env.stop)
         os.environ.pop("UNITRACK_INITIAL_ADMIN_PASSWORD", None)
         from app import create_app
+        from config import Config
         from app.database import db
         from app.models.user_model import User
         from app.models.academic_models import (
             UniversityClass, ClassEnrollment, ClassMeeting, ClassAttendance
         )
         from werkzeug.security import generate_password_hash
+
+        # Unittest discovery imports the offline photo tests before this
+        # fixture. Config may therefore already have cached a different URI.
+        # Explicitly bind every factory in this test class to the temp DB.
+        binding = patch.object(Config, "SQLALCHEMY_DATABASE_URI", database_url)
+        binding.start()
+        cls.addClassCleanup(binding.stop)
         cls.app = create_app()
         cls.app.config["TESTING"] = True
         cls.db = db
         with cls.app.app_context():
+            if (db.engine.dialect.name != "sqlite"
+                    or not db.engine.url.database
+                    or Path(db.engine.url.database).resolve() != cls.database_path):
+                raise RuntimeError("Refusing to seed a non-isolated test database")
             for username, role in [("Admin", "administrativo"), ("StudentA", "estudiante"),
                                    ("TeacherA", "docente"), ("StaffA", "personal")]:
                 db.session.add(User(
@@ -40,7 +64,8 @@ class UniTrackTests(unittest.TestCase):
         with cls.app.app_context():
             cls.db.session.remove()
             cls.db.engine.dispose()
-        cls.folder.cleanup()
+        # Registered class cleanups restore Config and the environment,
+        # then remove the temporary folder, even if setup failed.
 
 
     def test_legacy_photo_cleanup_preserves_cloud_mode_and_rejects_escape(self):
@@ -773,8 +798,9 @@ class UniTrackTests(unittest.TestCase):
         import sqlite3
         from scripts import database_health
 
-        database = Path(self.folder.name) / "test.db"
-        with closing(sqlite3.connect(str(database))) as source:
+        database = self.database_path
+        self.assertTrue(database.is_file(), "Expected existing isolated SQLite fixture")
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
             original_users = source.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             original_tables = source.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
@@ -798,7 +824,7 @@ class UniTrackTests(unittest.TestCase):
                 self.assertEqual(saved.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(saved.execute("SELECT COUNT(*) FROM users").fetchone()[0],
                                  original_users)
-        with closing(sqlite3.connect(str(database))) as source:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
             self.assertEqual(source.execute("SELECT COUNT(*) FROM users").fetchone()[0],
                              original_users)
             self.assertEqual(source.execute(
