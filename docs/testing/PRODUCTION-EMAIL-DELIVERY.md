@@ -37,4 +37,9 @@ Provider onboarding, transactional sending activation, sender verification and p
 
 References: https://render.com/docs/free ; https://developers.brevo.com/docs/send-a-transactional-email ; https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan ; https://help.brevo.com/hc/en-us/articles/4415743225746-Configure-a-custom-retention-period-for-your-transactional-logs-and-email-previews
 
-Status: defect confirmed, fix candidate committed, CI and actual delivery pending.
+Status: defect confirmed, implementation merged, all four CI checks passed, Render deployment Live. Actual inbox delivery and completed password reset remain pending.
+
+
+## Production deployment and reproducible setup guide
+
+On December 1, 2026, I configured the Brevo sender and restricted transactional API key, staged the email environment variables in Render, passed all four automated checks and merged [PR #10](https://github.com/Peyman-mxli/unitrack/pull/10). Render independently confirmed deployment `dep-dc7eikec6qcc73elmt5g` of commit `38919de7a3b61759f8893586571105b9d9e71bc4` Live at 15:37:01 UTC. The complete account setup, all four new and eight existing environment variables, architecture, security handling, tests, operational guidance and acceptance checklist are documented in [BREVO-UNITRACK-EMAIL-SETUP.md](../deployment/BREVO-UNITRACK-EMAIL-SETUP.md). Actual sending-account activation, old key revocation, private values and delivery to an inbox have not been independently verified. No secrets or personal correspondence address are published. Keep the defect open until the production password-recovery acceptance test is complete.
