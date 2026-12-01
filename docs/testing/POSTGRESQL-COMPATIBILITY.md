@@ -901,3 +901,28 @@ Fresh private migration backup: PASS
 ```
 
 I updated the local recovery rehearsal to accept an explicit verified expected row count while retaining 144 as the historical default ([3d5dd8c](https://github.com/Peyman-mxli/unitrack/commit/3d5dd8c6aa00290730bb2fd40a76a7aec28c51ee)). The fresh 146-record snapshot still needs typed-value and sequence verification on a new isolated local PostgreSQL target. The photo inventory remains 13 files with 8 references, so the existing read-only photograph planning script can validate this snapshot without modification. All original files and prior local copies are retained. No real data has been transferred to Supabase and no Render deployment has occurred. Actual transfer requires separate explicit approval; application writes must remain stopped, and any exposed runtime credential must be replaced before transferring real personal data.
+
+### Step 32 — Fresh snapshot PostgreSQL rehearsal and photograph inventory — PASS
+
+I rehearsed the 146-record recovery snapshot on the isolated local Docker PostgreSQL server (target database unitrack_pg_recovery_40ced4fd6489c47c). I verified all 30 table counts, typed values, primary/foreign keys, validated constraints, 22 generated sequences above imported IDs and historical SQLite high-water marks, and unchanged snapshot bytes after commit.
+
+```text
+PASS: local Docker loopback-only port verified
+PASS: verified recovery snapshot integrity and zero foreign-key violations
+PASS: source inventory: 30 tables, 146 records and matching key definitions
+PASS: PostgreSQL schema, primary/foreign key definitions and validated constraints
+PASS: all 30 table counts and 146 typed rows match after commit
+PASS: generated sequences checked above imported IDs and SQLite high-water marks: 22
+PASS: recovery snapshot bytes unchanged
+Actual recovery database migration: PASS
+PASS: snapshot and 13 recovery photographs match original copies
+PASS: snapshot integrity; profile references: 6 ; visitor references: 2
+PASS: unique cloud object mappings: 8
+PASS: referenced JPEGs compatible without re-encoding: 8
+Total planned upload bytes: 71463
+Unreferenced original files retained: 5
+PASS: recovery snapshot and photographs unchanged
+Photograph migration inventory: PASS (read-only; no uploads)
+```
+
+I parameterized the verified expected record count in the credential continuity ([aca6a44](https://github.com/Peyman-mxli/unitrack/commit/aca6a4482ffea53f4fb9c41e54d8dac157274fac)), application login/MFA ([398bd6a](https://github.com/Peyman-mxli/unitrack/commit/398bd6a77e6a71598c396b9bb2613412ee704545)) and photograph-serving ([de95c3e](https://github.com/Peyman-mxli/unitrack/commit/de95c3e0610ee414a32ad5286d99c90909dcf66b)) rehearsal scripts, keeping the original historical default of 144. The fresh snapshot requires explicit --expected-rows 146. The updated checks have not yet been executed. The physical authenticator cannot be verified for an administrator without enabled MFA. No real data has been sent to Supabase, and Render remains unchanged.
