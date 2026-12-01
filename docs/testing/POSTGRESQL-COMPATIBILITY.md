@@ -197,3 +197,30 @@ All six reported checks passed. The fixture populates representative identity, s
 - Before cloud cutover: resolve separate hosted records and mismatched signing keys, obtain a fresh consistent recovery backup, verify dedicated Supabase database configuration and least-privilege access, implement and test private photo storage, validate hosted administrator access and recovery, and coordinate reviewed deployment.
 - Preserve original SQLite, recovery files, original keys, and untracked MainPage.png. Do not change Render environment, merge branches or write to the live Supabase project before approval and readiness checks.
 
+
+## Actual private recovery migration — verified December 1, 2026
+
+I synchronized revision [23cefa6](https://github.com/Peyman-mxli/unitrack/commit/23cefa689b07daec4a2dac7987f619003d2d7448) and ran `scripts/rehearse_recovery_migration.py` against the verified private recovery snapshot in the original Windows installation. The script refused non-loopback Docker bindings, opened the snapshot read-only, compared source/target schemas and key definitions, transferred typed records in a transaction, checked the committed values, and verified generated sequence advancement above imported IDs and any SQLite high-water marks.
+
+Actual terminal output (local database identifier only):
+
+```text
+PASS: local Docker loopback-only port verified
+PASS: verified recovery snapshot integrity and zero foreign-key violations
+PASS: source inventory: 30 tables, 144 records and matching key definitions
+Private local target: unitrack_pg_recovery_8c73ee3db4efdf11
+PASS: PostgreSQL schema, primary/foreign key definitions and validated constraints
+PASS: all 30 table counts and 144 typed rows match after commit
+PASS: generated sequences checked above imported IDs and SQLite high-water marks: 22
+PASS: recovery snapshot bytes unchanged
+Actual recovery database migration: PASS
+Administrator login, MFA, QR and photograph continuity are separate pending checks.
+```
+
+All seven reported checks passed. The target is a private local rehearsal database, not a synthetic fixture or a production database. I retained it for continuity checks. The sequence test consumes a generated value per sequence; no additional user rows are inserted by that test. The result does not verify application login, authenticator compatibility, QR resolution, photograph serving, or production readiness. Keep the database and backups private; do not export them to GitHub or expose the Docker port. No production database, application configuration, or deployment was changed.
+
+### Updated continuation checkpoint
+
+- Verified database transfer: 30/30 tables, 144/144 records, 22 generated sequences, zero source foreign-key violations, original snapshot unchanged.
+- Next: verify existing administrator credentials, MFA and permanent QR continuity using the preserved key; check private photo references and restored application behavior in isolation.
+- Local and hosted key reconciliation, hosted record inventory, private Supabase Storage, fresh cutover backup, least-privilege verification and production deployment remain pending. UT-006 and this branch remain unmerged.
