@@ -16,6 +16,8 @@
 - **[Open UniTrack online](https://unitrack-c0zt.onrender.com)** — the existing Render service.
 - **[Complete Render deployment and operations guide](docs/deployment/RENDER-DEPLOYMENT-GUIDE.md)** — GitHub connection, build and start commands, environment variables, free hosting, deployment, testing and recovery.
 
+- **[Supabase masterclass and UniTrack integration guide](docs/deployment/SUPABASE-UNITRACK-MASTERCLASS.md)** — PostgreSQL, architecture, secure connections, data migration, private storage and testing.
+
 The observed Render deployment tracks main; verify operational readiness before merging changes that can trigger automatic deployment.
 
 ## UniTrack Engineering Masterclass (English)

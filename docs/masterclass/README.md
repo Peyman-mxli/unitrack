@@ -8,6 +8,8 @@ A free, English-language, 27-lesson course based on the actual UniTrack full-sta
 
 [Deploy UniTrack online with Render — complete walkthrough](../deployment/RENDER-DEPLOYMENT-GUIDE.md)
 
+[Supabase masterclass — persistent PostgreSQL and private storage](../deployment/SUPABASE-UNITRACK-MASTERCLASS.md)
+
 ## Learning path
 
 Study the lessons in order. Each includes source-linked excerpts, explanations, security considerations, practice activities and review questions with answers. Code excerpts are pinned to the reviewed revision [71100d5](https://github.com/Peyman-mxli/unitrack/commit/71100d5f8990373f709ae1b191a317c88386b196); later revisions may differ. The course is not an exhaustive line-by-line review of every source file.

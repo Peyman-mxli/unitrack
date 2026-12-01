@@ -86,3 +86,8 @@ class AccessLog(db.Model):
 - [SQLAlchemy documentation](https://docs.sqlalchemy.org/)
 
 [Return to course index](README.md)
+
+
+## Managed PostgreSQL integration
+
+[Supabase Masterclass and UniTrack integration](../deployment/SUPABASE-UNITRACK-MASTERCLASS.md) extends this lesson with database architecture, schema verification, SQLAlchemy connection examples, migration and data persistence. PostgreSQL compatibility remains subject to separate testing.

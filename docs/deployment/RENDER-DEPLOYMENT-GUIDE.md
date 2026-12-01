@@ -244,3 +244,8 @@ I consulted Render's current documentation for the general platform instructions
 - [Rollbacks](https://render.com/docs/rollbacks)
 
 This guide documents the observed service and a reproducible recommended workflow. It does not authorize changes to any existing Render settings, create paid resources, merge UT-006 or verify private deployment readiness. No secrets are included.
+
+
+## Companion database and storage masterclass
+
+[Supabase Masterclass — Persistent PostgreSQL and private storage for UniTrack](SUPABASE-UNITRACK-MASTERCLASS.md) explains database connection choices, secure Flask/SQLAlchemy integration, migration safeguards, private photo storage and acceptance tests. The integration has not yet been deployed.
