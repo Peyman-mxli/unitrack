@@ -4290,6 +4290,91 @@ class UniTrackTests(unittest.TestCase):
             ).scalar_one()
             self.assertEqual(count_before, count_after)
 
+    def test_browser_scan_redirect_and_refresh_never_toggle_access(self):
+        """A scan POST redirects to GET; repeated refreshes never toggle a visit."""
+        from app.models.user_model import User
+        from app.models.access_log_model import AccessLog
+        from app.services.permanent_credential_service import permanent_credential_for_user
+        from app.utils.local_time import campus_now
+        from werkzeug.security import generate_password_hash
+
+        old_enforce = self.app.config.get("ENFORCE_OPERATOR_SCANS")
+        old_local = self.app.config.get("ALLOW_LOCAL_SELF_ACCESS_SCANS")
+        self.app.config.update(ENFORCE_OPERATOR_SCANS=True, ALLOW_LOCAL_SELF_ACCESS_SCANS=False)
+        try:
+            for index, role, route in (
+                (1, "estudiante", "/student/access-control"),
+                (2, "docente", "/professor/access-control"),
+                (3, "personal", "/personal/access-control"),
+                (4, "estudiante", "/admin/access-control"),
+                (5, "estudiante", "/admin/access-control/scanner"),
+            ):
+                with self.subTest(route=route):
+                    username = f"RefreshRegression14_{index}"
+                    with self.app.app_context():
+                        person = User(username=username, email=username.lower() + "@example.test",
+                                      first_name="Refresh", last_name="Regression", role=role,
+                                      phone="0000000000", language="es", is_active_user=True,
+                                      password_hash=generate_password_hash("TestingPassword123!"))
+                        self.db.session.add(person)
+                        self.db.session.commit()
+                        uid = person.id
+                        qr, backup = permanent_credential_for_user(person)
+                    client = self._signed_in_client("Admin" if route.startswith("/admin/") else username)
+                    page = client.get(route)
+                    csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+                    first = client.post(route, data={"csrf_token": csrf, "qr_text": qr})
+                    self.assertEqual(first.status_code, 303)
+                    self.assertEqual(first.headers["Location"], route)
+                    self.assertNotIn(qr, first.headers["Location"])
+                    self.assertEqual(first.headers["Cache-Control"], "private, no-store")
+                    result = client.get(first.headers["Location"])
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.request.method, "GET")
+                    with self.app.app_context():
+                        visit = self.db.session.execute(self.db.select(AccessLog).where(
+                            AccessLog.student_id == uid)).scalar_one()
+                        self.assertIsNone(visit.check_out_time)
+                        # Move beyond the duplicate guard using synthetic data only.
+                        visit.check_in_time = campus_now() - timedelta(seconds=10)
+                        self.db.session.commit()
+                        entered_at = visit.check_in_time
+                    for _ in range(3):
+                        refresh = client.get(first.headers["Location"])
+                        self.assertEqual(refresh.status_code, 200)
+                        self.assertEqual(refresh.request.method, "GET")
+                    with self.app.app_context():
+                        visit = self.db.session.execute(self.db.select(AccessLog).where(
+                            AccessLog.student_id == uid)).scalar_one()
+                        self.assertEqual(visit.check_in_time, entered_at)
+                        self.assertIsNone(visit.check_out_time)
+                    # A deliberate new scan still toggles the visit, unlike refresh.
+                    second = client.post(route, data={"csrf_token": csrf, "qr_text": qr})
+                    self.assertEqual(second.status_code, 303)
+                    self.assertEqual(second.headers["Location"], route)
+                    self.assertEqual(client.get(second.headers["Location"]).status_code, 200)
+                    with self.app.app_context():
+                        visit = self.db.session.execute(self.db.select(AccessLog).where(
+                            AccessLog.student_id == uid)).scalar_one()
+                        self.assertIsNotNone(visit.check_out_time)
+                        visit.check_out_time = campus_now() - timedelta(seconds=5)
+                        self.db.session.commit()
+                        exited_at = visit.check_out_time
+                    for _ in range(3):
+                        self.assertEqual(client.get(route).status_code, 200)
+                    with self.app.app_context():
+                        visit = self.db.session.execute(self.db.select(AccessLog).where(
+                            AccessLog.student_id == uid)).scalar_one()
+                        self.assertEqual(visit.check_out_time, exited_at)
+                    rejected = client.post(route, data={"csrf_token": csrf, "qr_text": "invalid"})
+                    self.assertEqual(rejected.status_code, 303)
+                    self.assertEqual(client.get(rejected.headers["Location"]).status_code, 200)
+                    with self.app.app_context():
+                        self.assertEqual(self.db.session.execute(self.db.select(self.db.func.count(AccessLog.id)).where(
+                            AccessLog.student_id == uid)).scalar_one(), 1)
+        finally:
+            self.app.config.update(ENFORCE_OPERATOR_SCANS=old_enforce, ALLOW_LOCAL_SELF_ACCESS_SCANS=old_local)
+
     def test_hosted_student_own_permanent_qr_records_separate_self_report(self):
         """Production camera submissions record only personal, unverified movements."""
         from app.models.user_model import User
@@ -4472,8 +4557,19 @@ class UniTrackTests(unittest.TestCase):
             "csrf_token": csrf, "qr_text": other_qr}).status_code, 403)
         visitor.post(route, data={"csrf_token": csrf, "qr_text": other_qr})
         self.assertEqual(visitor.get(route+"/live").get_json()["events"], [])
-        first = visitor.post(route, data={"csrf_token": csrf, "qr_text": qr}, follow_redirects=True)
+        submitted = visitor.post(route, data={"csrf_token": csrf, "qr_text": qr})
+        self.assertEqual(submitted.status_code, 303)
+        self.assertEqual(submitted.headers["Location"], route)
+        first = visitor.get(submitted.headers["Location"])
         self.assertIn("Entrada registrada como autoregistro".encode(), first.data)
+        with self.app.app_context():
+            report = self.db.session.execute(self.db.select(AccessLog).where(
+                AccessLog.student_id == uid, AccessLog.access_method == "self_report")).scalar_one()
+            report.check_in_time = campus_now() - timedelta(seconds=10)
+            self.db.session.commit()
+        for _ in range(3):
+            self.assertEqual(visitor.get(route).status_code, 200)
+        self.assertEqual(visitor.get(route + "/live").get_json()["event_counts"]["total"], 1)
         body = visitor.get(route+"/live").get_json()
         self.assertEqual(body["status"]["status"], "checked_out")
         self.assertEqual(body["self_report_status"]["status"], "checked_in")
@@ -4490,7 +4586,11 @@ class UniTrackTests(unittest.TestCase):
                 AccessLog.student_id == uid, AccessLog.access_method == "self_report")).scalar_one()
             report.check_in_time = campus_now() - timedelta(seconds=10)
             self.db.session.commit()
-        visitor.post(route, data={"csrf_token": csrf, "pass_code": backup})
+        checkout = visitor.post(route, data={"csrf_token": csrf, "pass_code": backup})
+        self.assertEqual(checkout.status_code, 303)
+        self.assertEqual(checkout.headers["Location"], route)
+        for _ in range(3):
+            self.assertEqual(visitor.get(route).status_code, 200)
         body = visitor.get(route+"/live").get_json()
         self.assertEqual(body["self_report_status"]["status"], "checked_out")
         self.assertEqual(body["status"]["status"], "checked_in")
