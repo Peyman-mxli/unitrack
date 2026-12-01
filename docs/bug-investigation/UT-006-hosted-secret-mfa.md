@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Four simulated startup failures confirmed; correction implemented; verification pending
+- **Status:** Four simulated startup failures corrected; local targeted regressions 8/8 passed; full suite and CI pending
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -36,7 +36,7 @@ Test hosted and production configuration with missing, weak and properly configu
 - [ ] Verify regression and full relevant test suite
 - [ ] Record fix commit, CI result and remaining limitations
 
-**Fix:** Implemented alongside this report. **Verification:** Four original startup regressions failed; corrected tests pending.
+**Fix:** Implemented alongside this report. **Verification:** Four original startup regressions failed in 2.166 s; corrected local regressions passed 8/8 in 3.611 s; full suite and CI pending.
 
 ## Affected source
 
@@ -77,6 +77,31 @@ I unified hosted and production security policy at factory startup and in Config
 
 I enforce mandatory administrator MFA, secure HttpOnly SameSite=Lax session and remember cookies, disabled debug, authorized operator scanning, and disabled local self-scanning in hardened mode, independently of stale imported configuration or an explicit MFA opt-out. Existing route checks, credential generation, token signing, TOTP encryption, and database schema remain unchanged.
 
-I retained the four original tests (expanded short-secret cases) and added four regressions for late host detection, fresh-process hosted startup, cryptographic continuity across two intercepted factories using the same synthetic key, and local private key reuse. Eight targeted tests and 110 total integration tests are expected, not yet verified. The continuity test checks the actual signing/code derivation, password reset verification with mocked account lookup, MFA encryption/decryption and session binding helpers, not a complete live redeployment or persisted credential database migration.
+I retained the four original tests (expanded short-secret cases) and added four regressions for late host detection, fresh-process hosted startup, cryptographic continuity across two intercepted factories using the same synthetic key, and local private key reuse. All eight targeted tests subsequently passed locally as recorded below; the expected 110-test full integration suite remains pending. The continuity test checks the actual signing/code derivation, password reset verification with mocked account lookup, MFA encryption/decryption and session binding helpers, not a complete live redeployment or persisted credential database migration.
 
 Before deployment I must privately verify the existing secret is high entropy, at least 32 characters and persistent; never print or paste it. If the currently used key is missing from the deployment environment, weak, or no longer available, stop and plan recovery before deploying. Preserve existing valid key material and tested backups; any authorized rotation requires a separate coordinated plan for QR/manual codes, visitor passes, password reset tokens, sessions and encrypted MFA records. Do not delete the local .unitrack-secret or generate a replacement key simply to pass startup. Mandatory MFA may require unenrolled administrators to enroll before dashboard access. No actual Render configuration, secrets, accounts, credential records or deployment were changed. Production availability, storage persistence, operational recovery, and PostgreSQL remain unverified.
+
+## Actual corrected Windows regression results
+
+I fast-forwarded the UT-006 branch from `c5d9cd6` to [cb02bc7](https://github.com/Peyman-mxli/unitrack/commit/cb02bc76745a3f9c66b59e332ff3873d3adec9a6) and executed the eight targeted tests in the existing Python virtual environment. Relevant lines from the actual developer-supplied console output:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_unitrack.py" -k test_ut006 -v
+```
+
+```text
+test_ut006_configured_key_preserves_crypto_across_factories ... ok
+test_ut006_detects_hosted_mode_after_config_import ... ok
+test_ut006_fresh_process_hosted_policy ... ok
+test_ut006_hosted_missing_secret_fails_before_database ... ok
+test_ut006_hosted_requires_mfa_and_secure_policy ... ok
+test_ut006_hosted_weak_secret_fails_before_database ... ok
+test_ut006_local_fallback_key_is_reused ... ok
+test_ut006_production_requires_mfa_and_secure_policy ... ok
+
+Ran 8 tests in 3.611s
+
+OK
+```
+
+The original four failures no longer reproduce under these isolated startup conditions. I also verified late hosted detection, fresh-process configuration, synthetic cryptographic continuity using the same configured key, and reuse of a disposable local fallback key. The full integration suite and PR CI remain pending. No live Render settings, real secret strength/persistence, actual deployed MFA enrollment, production credential continuity or deployment recovery have been verified. No real secret was inspected or changed; no deployment or merge is claimed. Before deploying, verify readiness privately to avoid startup failure or credential invalidation.
