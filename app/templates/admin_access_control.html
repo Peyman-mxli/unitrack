@@ -571,7 +571,11 @@
 <div style="margin-bottom:18px;">
     <h1 class="section-title">{{ t('Access Control System') }}</h1>
     <p class="section-subtitle">
+        {% if is_student and not (self_scan_enabled|default(false)) %}
+        {{ "Presenta tu QR al operador autorizado. Aquí puedes consultar tus entradas y salidas oficiales en tiempo real." if is_spanish else "Present your QR to an authorized operator. Your official entry and exit history updates here automatically." }}
+        {% else %}
         {{ t('Use your QR code to check in or check out.') }}
+        {% endif %}
     </p>
 </div>
 
@@ -639,7 +643,11 @@
                 {{ t({'check_in':'Check In', 'check_out':'Check Out'}.get(scan_result.action, scan_result.action)) }}
             </p>
             {% endif %}
+            {% if scan_result.action %}
             <p><strong>{{ "Entrada:" if current_language == "es" else "Check-in:" }}</strong> {{ scan_result.check_in_time or "--" }} · <strong>{{ "Salida:" if current_language == "es" else "Check-out:" }}</strong> {{ scan_result.check_out_time or "--" }}</p>
+            {% elif is_student %}
+            <p>{{ "Verificación solamente: no se registró ningún movimiento." if is_spanish else "Verification only: no access movement was recorded." }}</p>
+            {% endif %}
         {% endif %}
     </div>
     {% endif %}
@@ -720,7 +728,7 @@
             <div class="summary-sub">{{ "ID / Usuario:" if is_spanish else "ID / Username:" }} {{ current_user.username if current_user.username else "--" }}</div>
         </div>
 
-        <div class="summary-status-wrap">
+        <div class="summary-status-wrap" aria-live="polite">
             {% if normalized_status in ["checked_in", "checked in", "inside", "inside campus", "active", "online", "present", "open"] %}
                 <span class="status-badge status-green">{{ t('Inside Campus') }}</span>
             {% else %}
