@@ -1258,9 +1258,9 @@ def access_control_page():
                 "self_reported": bool(data.get("success")),
             }
         elif self_report_enabled and is_permanent_credential(submitted):
-            from app.services.access_log_service import record_student_self_scan
+            from app.services.access_log_service import record_member_self_scan
             try:
-                action, log = record_student_self_scan(current_user, submitted)
+                action, log = record_member_self_scan(current_user, submitted)
                 scan_result = {
                     "success": True, "action": action, "self_reported": True,
                     "message": ("Entrada registrada como autoregistro; no verificada en la puerta."
@@ -1324,7 +1324,7 @@ def access_control_page():
         record["row"] = index
 
     from app.services.access_log_service import (
-        build_personal_access_events, count_personal_access_events, get_student_self_report_status
+        build_personal_access_events, count_personal_access_events, get_member_self_report_status
     )
     access_events = build_personal_access_events(current_user, selected_date=parsed_date)
     access_event_counts = count_personal_access_events(access_events)
@@ -1345,7 +1345,7 @@ def access_control_page():
         scan_result=scan_result,
         self_scan_enabled=self_scan_enabled,
         self_report_enabled=self_report_enabled,
-        self_report_status=get_student_self_report_status(current_user.id),
+        self_report_status=get_member_self_report_status(current_user.id),
         active_page="access_control",
         demo_records=filtered_records,
         access_events=access_events,
