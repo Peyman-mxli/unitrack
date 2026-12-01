@@ -611,3 +611,16 @@ OK
 ```
 
 The suite exercises exact-byte verification before reference changes, incomplete and duplicate plan rejection, invalid JPEG rejection, late upload/readback failures, stale inventory detection, rollback after an injected final SQL update failure, and protection against object overwrite. It uses an isolated in-memory SQLite database and mocked Storage. The next gate is to exercise the same nine cases using actual PostgreSQL transactions in a fresh local synthetic database. No actual recovery data, cloud uploads, or production changes are authorized by these results.
+
+### Synthetic photograph reference migration — PostgreSQL PASS
+
+I executed the same nine photo reference migration tests using the local PostgreSQL runner introduced in [7ecb07c](https://github.com/Peyman-mxli/unitrack/commit/7ecb07c24e241804b872b14c10163ede957f799b).
+
+```text
+Ran 9 tests in 1.012s
+
+OK
+Synthetic database retained for inspection: unitrack_pg_photomigration_33b2978317a9e166
+```
+
+The reported aggregate confirms all nine synthetic PostgreSQL cases passed, including the late SQL rollback and stale-inventory checks. SQLite previously passed the same nine cases. Storage was mocked for both runs. Next: combine the verified migration primitive with real private Storage and a new isolated PostgreSQL database containing only generated records and JPEGs. Restore synthetic local references before deleting confirmed test objects; on uncertain failure preserve objects and inspect separately. No production database, recovery records or photographs are to be transferred during this rehearsal.
