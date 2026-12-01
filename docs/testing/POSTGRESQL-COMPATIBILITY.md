@@ -525,3 +525,18 @@ OK
 ```
 
 The previous 110-test SQLite baseline increased to 112 with the two new cloud photo integration tests. All 112 passed. This verifies the tested local behavior and mock-backed cloud authorization and transaction cases. The separate offline transport and write-service tests are not included in this count. The next gate is the isolated PostgreSQL regression. No production configuration or actual photograph data was changed.
+
+### Full PostgreSQL regression after cloud photograph integration — PASS
+
+I executed the isolated broad PostgreSQL regression procedure after synchronizing the SQLite verification documentation. The supplied terminal result was:
+
+```text
+Ran 110 tests in 78.084s
+
+OK
+Synthetic database retained for inspection: unitrack_pg_regression_e2d192d1c56b2f65
+```
+
+The broad runner selects 110 of the 112 application tests, excluding the two SQLite-specific database-health tests. The reported aggregate result is 110/110, including the new mock-backed cloud photo authorization and transaction integration tests. The full per-test log and exact local HEAD were not supplied. The earlier SQLite regression passed 112/112 in 64.704 seconds. The separate transport and write-service suites passed 12/12 and 8/8 respectively. These are overlapping test executions, not a count of distinct cases.
+
+Next: introduce explicit startup configuration for the dedicated Storage adapter, with local mode as the default and strict rejection of invalid cloud configuration. Keep credentials process-local or in a protected server environment; do not commit secrets. Run offline configuration tests and an isolated synthetic application rehearsal before actual photograph migration. The retained PostgreSQL test database, local recovery source and Render service must not be modified or deleted as part of configuration development. Production cutover is not authorized.
