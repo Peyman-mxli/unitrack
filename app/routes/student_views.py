@@ -1227,13 +1227,15 @@ def access_control_page():
     """
     Student QR and camera page. In local demo mode, signed-in students can
     record their own scans as clearly labelled self-reported access events.
-    Production requires an operator and never trusts student self-scanning.
+    Hosted student self-reports are recorded separately from official gate visits.
+    Only authorized operators can write official campus-presence records.
     """
 
     _sync_student_language_from_session()
     student_name = _student_full_name(current_user)
 
     self_scan_enabled = bool(current_app.config.get("ALLOW_LOCAL_SELF_ACCESS_SCANS", False))
+    self_report_enabled = bool(current_app.config.get("ENFORCE_OPERATOR_SCANS", False))
     scan_result = None
     if request.method == "POST":
         from app.services.scan_token_service import resolve_scan_token
@@ -1255,6 +1257,24 @@ def access_control_page():
                 "check_out_time": data.get("check_out_time", ""),
                 "self_reported": bool(data.get("success")),
             }
+        elif self_report_enabled and is_permanent_credential(submitted):
+            from app.services.access_log_service import record_student_self_scan
+            try:
+                action, log = record_student_self_scan(current_user, submitted)
+                scan_result = {
+                    "success": True, "action": action, "self_reported": True,
+                    "message": ("Entrada registrada como autoregistro; no verificada en la puerta."
+                                if action == "check_in" else
+                                "Salida registrada como autoregistro; no verificada en la puerta."),
+                    "check_in_time": log.check_in_time.isoformat(),
+                    "check_out_time": log.check_out_time.isoformat() if log.check_out_time else "",
+                }
+            except ValueError as exc:
+                scan_result = {"success": False, "message": str(exc)}
+            except Exception:
+                db.session.rollback()
+                current_app.logger.error("Student self-report could not be recorded")
+                scan_result = {"success": False, "message": "No se pudo registrar el movimiento personal."}
         else:
             try:
                 scanned_user, _scanned_credential = (
@@ -1304,7 +1324,7 @@ def access_control_page():
         record["row"] = index
 
     from app.services.access_log_service import (
-        build_personal_access_events, count_personal_access_events
+        build_personal_access_events, count_personal_access_events, get_student_self_report_status
     )
     access_events = build_personal_access_events(current_user, selected_date=parsed_date)
     access_event_counts = count_personal_access_events(access_events)
@@ -1324,6 +1344,8 @@ def access_control_page():
         student_name=student_name,
         scan_result=scan_result,
         self_scan_enabled=self_scan_enabled,
+        self_report_enabled=self_report_enabled,
+        self_report_status=get_student_self_report_status(current_user.id),
         active_page="access_control",
         demo_records=filtered_records,
         access_events=access_events,
