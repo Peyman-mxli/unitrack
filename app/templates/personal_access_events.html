@@ -98,9 +98,9 @@
           <td>{{ record.date }}</td>
           <td>{{ record.time }}</td>
           <td>{% if record.action == "check_in" %}<span class="access-events-tag in">{{ "Entrada" if access_es else "Check-in" }}</span>{% else %}<span class="access-events-tag out">{{ "Salida" if access_es else "Check-out" }}</span>{% endif %}</td>
-          <td>{{ ("Pase de visitante" if access_es else "Visitor pass") if record.access_method == "visitor" else ("Autoregistro local" if access_es else "Local self-report") if record.access_method == "self_service" else ("Código" if access_es else "Manual code") if record.access_method == "manual" else "QR" }}</td>
+          <td>{{ ("Pase de visitante" if access_es else "Visitor pass") if record.access_method == "visitor" else ("Autoregistro no verificado" if access_es else "Unverified self-report") if record.access_method == "self_report" else ("Autoregistro local" if access_es else "Local self-report") if record.access_method == "self_service" else ("Código" if access_es else "Manual code") if record.access_method == "manual" else "QR" }}</td>
           <td>{{ record.duration }}</td>
-          <td>{% if record.status == "checked_in" %}<span class="access-events-tag in">{{ "Dentro del campus" if access_es else "Inside campus" }}</span>{% else %}<span class="access-events-tag out">{{ "Fuera del campus" if access_es else "Outside campus" }}</span>{% endif %}</td>
+          <td>{% if record.access_method == "self_report" %}<span class="access-events-tag {{ 'in' if record.status == 'checked_in' else 'out' }}">{{ ("Dentro (autoregistro)" if access_es else "Inside (self-reported)") if record.status == "checked_in" else ("Fuera (autoregistro)" if access_es else "Outside (self-reported)") }}</span>{% elif record.status == "checked_in" %}<span class="access-events-tag in">{{ "Dentro del campus" if access_es else "Inside campus" }}</span>{% else %}<span class="access-events-tag out">{{ "Fuera del campus" if access_es else "Outside campus" }}</span>{% endif %}</td>
           <td>{{ record.user_check_ins }} / {{ record.user_check_outs }}</td>
         </tr>
       {% endfor %}
