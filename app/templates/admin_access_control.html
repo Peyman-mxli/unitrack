@@ -487,6 +487,17 @@
         font-size:20px;
     }
 }
+
+/* Shared scanner: retain table scrolling inside its wrapper, not the page. */
+@media (max-width:640px){
+ .access-grid,.filter-grid,.summary-grid,.summary-card,.operator-qr-card{min-width:0}
+ .access-grid,.filter-grid,.summary-grid{grid-template-columns:minmax(0,1fr)}
+ .summary-header{flex-wrap:wrap}
+ .summary-name{overflow-wrap:anywhere}
+ #admin_pass_code{min-width:0!important;max-width:100%}
+ .operator-qr-card textarea,.operator-qr-card select{max-width:100%;min-width:0}
+}
+
 </style>
 
 {% set is_campus_admin = current_user.role == 'administrativo' %}

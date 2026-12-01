@@ -228,6 +228,49 @@ color:var(--success);
 background:rgba(239,68,68,0.16);
 color:var(--danger);
 }
+
+/* Portrait layout follows the existing student/staff responsive shell. */
+.header-brand,.brand-text,.profile,.profile-meta,.layout,.content-body{min-width:0}
+.header-brand img{width:auto;max-width:100%;object-fit:contain;flex-shrink:0}
+.brand-text,.profile-name{overflow-wrap:anywhere}
+.profile img{flex-shrink:0}
+.sidebar{flex-shrink:0}
+.sidebar a{text-decoration:none;overflow-wrap:anywhere}
+@media (max-width:900px){
+ .topbar{flex-direction:column;align-items:stretch;gap:12px;padding:14px 18px}
+ .header-brand,.profile{width:100%;max-width:100%}
+ .profile{justify-content:space-between}
+ .profile-meta{align-items:flex-start;flex:1}
+ .layout{flex-direction:column;min-height:auto}
+ .sidebar{width:100%;padding:16px 14px;border-right:0;border-bottom:1px solid rgba(167,139,250,.20)}
+ .content{width:100%;padding:14px}
+ .content-body{padding:18px;border-radius:18px}
+}
+@media (max-width:640px){
+ .topbar{padding:12px 14px;gap:12px}
+ .header-brand{gap:10px;align-items:flex-start}
+ .header-brand img{height:40px;max-height:40px}
+ .brand-text{flex:1}
+ .brand-title{font-size:13px}.brand-subtitle{font-size:11px}
+ .profile{padding:10px}.profile img{width:46px;height:46px}
+ .profile-role,.profile-status{font-size:11px}.profile-name{font-size:13px}
+ .sidebar{padding:14px 12px}
+ .sidebar a{min-height:46px;font-size:13px}
+ .sidebar button{min-height:46px}
+ .content{padding:10px}.content-body{padding:14px;border-radius:16px}
+ .card{padding:16px;border-radius:16px}
+}
+@media (max-width:420px){
+ .topbar{padding:12px 10px}
+ .header-brand{gap:8px}
+ .header-brand img{height:34px;max-height:34px}
+ .brand-title{font-size:12px}.brand-subtitle{font-size:10px;line-height:1.25}
+ .profile{padding:9px;gap:9px}.profile img{width:42px;height:42px}
+ .profile-name{font-size:12px}.profile-status{font-size:10px}
+ .sidebar{padding:12px 10px}
+ .content{padding:8px}.content-body{padding:12px;border-radius:14px}
+}
+
 </style>
 </head>
 
