@@ -687,3 +687,13 @@ I ran the read-only UT-028 - Database Role Privilege Audit. The supplied results
 | service_role | false | false | false | false | true | true | false |
 
 The administrative postgres role and API service_role bypass RLS; neither is an appropriate least-privilege Flask database login. Public schema USAGE alone does not establish any table-level access. I will preserve the existing managed roles and create a separate unitrack schema owned by unitrack_owner (NOLOGIN), with unitrack_runtime initially NOLOGIN and limited to schema USAGE. No login password, application table, or runtime DML grant is required for this initial step. Explicit SET membership for postgres allows controlled ownership operations without automatic inheritance (PostgreSQL 17 role membership semantics). The private schema must not be added to Data API exposure. Verify effective grants and role attributes after creation before proceeding. These planned changes have not yet been executed.
+
+### Private schema and dedicated database roles — execution reported
+
+I executed the saved snippet UT-028 - Create Private Schema and Database Roles in the dedicated UniTrack project. The supplied SQL Editor output was:
+
+```text
+Success. No rows returned.
+```
+
+The intended transaction creates NOLOGIN unitrack_owner and unitrack_runtime roles without administrative attributes or RLS bypass, gives postgres controlled SET membership in the owner role, creates the private unitrack schema, restricts schema access from PUBLIC and default API roles, grants runtime USAGE only, and revokes default PUBLIC function execution for the owner. The output reports successful execution; the full executed SQL and actual catalog state have not yet been independently verified. Next: inspect ownership, role attributes, memberships and effective schema permissions. No application tables, passwords or actual records are intended to be created during this step.
