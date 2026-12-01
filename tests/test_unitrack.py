@@ -3602,6 +3602,34 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(visitor.get(f"/credentials/visitor-pass/{pid}").status_code, 200)
         self.assertIn(b"QR", visitor.get("/credentials/visitor").data)
 
+    def test_member_dashboard_has_one_direct_access_shortcut(self):
+        """One hero shortcut plus the existing sidebar link, not duplicate buttons."""
+        for username, prefix in (("StudentA", "/student"), ("TeacherA", "/professor"),
+                                 ("StaffA", "/personal")):
+            with self.subTest(role=prefix):
+                client = self._signed_in_client(username)
+                response = client.get(prefix + "/dashboard")
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                canonical = prefix + "/access-control"
+                shortcuts = re.findall(r'<a\b[^>]*data-dashboard-access-shortcut[^>]*>', html)
+                self.assertEqual(len(shortcuts), 1)
+                self.assertIn(f'href="{canonical}"', shortcuts[0])
+                self.assertEqual(html.count(f'href="{canonical}"'), 2)
+                self.assertNotIn(f'href="{canonical}/scanner"', html)
+                self.assertEqual(client.get(canonical).status_code, 200)
+                if prefix != "/student":
+                    self.assertIn(f'href="{prefix}/configuration"', html)
+                old = client.get(canonical + "/scanner")
+                self.assertEqual(old.status_code, 302)
+                self.assertTrue(old.headers["Location"].endswith(canonical))
+        # These admin destinations are distinct and both must remain available.
+        admin = self._signed_in_client("Admin")
+        page = admin.get("/admin/dashboard")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'href="/admin/access-control"', page.data)
+        self.assertIn(b'href="/admin/attendance-history"', page.data)
+
     def test_admin_dashboard_shows_population_presence_and_notices(self):
         client = self._signed_in_client()
         result = client.get("/admin/dashboard")
