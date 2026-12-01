@@ -1327,7 +1327,7 @@ def access_control_page():
         active_page="access_control",
         demo_records=filtered_records,
         access_events=access_events,
-        access_records=filtered_records,
+        access_records=all_records,
         access_event_counts=access_event_counts,
         history_page_url=url_for("student_views.access_control_page"),
         date_filter_error=("Fecha no válida. Usa MM/DD/AAAA." if selected_date and parsed_date is None else ""),
