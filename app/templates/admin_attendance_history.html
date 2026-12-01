@@ -55,9 +55,9 @@
 <td>{{ ('Visitante' if es else 'Visitor') if row.role == 'visitante' else t({'estudiante':'Student','docente':'Professor','personal':'Staff','administrativo':'Admin'}.get(row.role,row.role)) }}</td>
 <td>{{ row.user_id_code }}</td><td>{{ row.date }}</td><td>{{ row.time }}</td>
 <td>{% if row.action == 'check_in' %}<span class="access-event-entry">{{ "Entrada" if es else "Check-in" }}</span>{% else %}<span class="access-event-exit">{{ "Salida" if es else "Check-out" }}</span>{% endif %}</td>
-<td>{{ ("Pase de visitante" if es else "Visitor pass") if row.access_method == "visitor" else ("Autoregistro local" if es else "Local self-report") if row.access_method == "self_service" else ("Código" if es else "Manual code") if row.access_method == "manual" else "QR" }}</td>
+<td>{{ ("Pase de visitante" if es else "Visitor pass") if row.access_method == "visitor" else ("Autoregistro no verificado" if es else "Unverified self-report") if row.access_method == "self_report" else ("Autoregistro local" if es else "Local self-report") if row.access_method == "self_service" else ("Código" if es else "Manual code") if row.access_method == "manual" else "QR" }}</td>
 <td>{{ row.duration }}</td>
-<td>{{ t('Inside Campus') if row.status == 'checked_in' else t('Outside Campus') }}</td>
+<td>{{ (('Dentro (autoregistro)' if es else 'Inside (self-reported)') if row.status == 'checked_in' else ('Fuera (autoregistro)' if es else 'Outside (self-reported)')) if row.access_method == 'self_report' else (t('Inside Campus') if row.status == 'checked_in' else t('Outside Campus')) }}</td>
 <td>{{ row.user_check_ins }} / {{ row.user_check_outs }}</td>
 </tr>
 {% else %}<tr><td colspan="11">{{ "No hay registros de acceso." if es else "No access records found." }}</td></tr>{% endfor %}
