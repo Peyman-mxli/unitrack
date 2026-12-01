@@ -1,4 +1,4 @@
-# PostgreSQL compatibility investigation — initial bootstrap gate
+# PostgreSQL compatibility investigation — bootstrap and regression evidence
 
 Base revision: e3d8199 (UT-006 development branch, not yet merged).
 
@@ -73,7 +73,7 @@ OK
 
 The final case deliberately simulated a failed rate-limit reservation and emitted the expected warning `Authentication rate limiter unavailable.` The final unittest status was OK, so this warning is not an unexpected regression. One pasted per-test line (permanent checkout) was malformed; the reported final summary confirms the aggregate 15-test successful run. No unexpected failures were reported. Combined with the five bootstrap checks, this gives 20 successful checks across the two gates.
 
-## Broad PostgreSQL regression gate — pending execution
+## Broad PostgreSQL regression gate — verified
 
 The opt-in `--all` mode selects 108 of the 110 existing test methods, excluding two SQLite-specific database-health tests. The full run includes tests that write synthetic photos, so it must run in a disposable clean Git worktree, not the working installation. The runner rejects a checkout containing local database, recovery, key or private upload paths, creates a new local synthetic PostgreSQL database and supplies a test-only secret. It does not copy real records or connect to Supabase.
 
@@ -93,3 +93,30 @@ try {
 ```
 
 The worktree and synthetic database are retained for inspection. No production migration, storage adapter or hosted database recovery is implied by passing the regression tests. Record actual results before claiming broader compatibility. The existing SQLite suite remains unchanged.
+
+## Verified broad suite result — December 1, 2026
+
+I executed the broad PostgreSQL regression procedure using the runner introduced at [5ba6209](https://github.com/Peyman-mxli/unitrack/commit/5ba62098e55af1582f16cd9d92f14bf194e2b0ab). The supplied terminal summary was:
+
+```text
+----------------------------------------------------------------------
+Ran 108 tests in 78.400s
+
+OK
+Synthetic database retained for inspection: unitrack_pg_regression_d6fe05b06e513a66
+```
+
+| Gate | Reported result | Duration |
+|---|---|---|
+| SQLite baseline (UT-006) | 110/110 | 63.588 s |
+| PostgreSQL bootstrap | 5/5 checks | Not supplied |
+| PostgreSQL targeted regressions | 15/15 | 22.373 s |
+| PostgreSQL broad regressions | 108/108 | 78.400 s |
+
+The broad PostgreSQL gate selects 108 of the 110 original test methods, excluding the two SQLite-specific database-health cases. The 15 targeted cases are included in the 108; these are repeated executions, not 123 distinct regression methods. The local execution summary reports OK. The complete per-case log and exact local HEAD for the broad run were not supplied separately; this record does not invent them. Several existing security configuration tests intercept factory initialization rather than exercising an actual hosted server.
+
+The result supports application compatibility with the tested local PostgreSQL 17.12 environment, not verification of all possible database workloads, a cloud deployment, actual record migration or storage durability. The runtime source and original SQLite test suite were unchanged in this investigation.
+
+## Next migration gate — pending
+
+Before copying any real university data, validate the saved SQLite snapshot against the current models, review foreign-key warnings, verify recovery files and referenced photographs, and obtain a consistent fresh backup before cutover. Rehearse the transfer with synthetic data first, including explicit primary keys, foreign keys, timestamp/boolean types, transaction rollback and sequence advancement. Resolve the source-of-truth decision for separate hosted records and the mismatch between local and hosted cryptographic keys before approving production cutover. No real migration, key rotation, Supabase schema change, or Render deployment is authorized by these test results.
