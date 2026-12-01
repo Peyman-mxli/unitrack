@@ -431,3 +431,15 @@ The final process status is now verified. All reported synthetic API checks comp
 I reran the saved read-only query UT-024 - Private Bucket Configuration Audit after the successful synthetic Storage API rehearsal. The supplied result confirmed id and name unitrack-photos, public=false, file_size_limit=5242880, allowed_mime_types=["image/jpeg"], and total_objects=0. This independently verifies the entire bucket is empty, not merely the unique test prefix. The synthetic Storage gate is complete.
 
 Step 25 begins with an isolated server-side transport adapter and offline unit tests. It is intentionally not yet wired into Flask photo routes. The existing filesystem service remains unchanged. Next gates include application authorization, failure compensation, safe object migration and a fresh cutover backup. No real data upload or Render deployment is authorized.
+
+## Step 25 — Private photograph transport implementation
+
+I synchronized revision [5f8460c](https://github.com/Peyman-mxli/unitrack/commit/5f8460cc658fc730ac349476567d9740d436c3ad) and executed the offline suite `python -m unittest discover -s tests -p "test_supabase_photo_storage.py" -v`. All 12 named tests reported ok.
+
+```text
+Ran 12 tests in 0.401s
+
+OK
+```
+
+These mocked HTTPS tests exercise exact-object deletion, JPEG and content-type guards, private download byte equality, sanitized errors, bounded responses, redirect rejection, key and object-name validation, TLS configuration, and prevention of overwrites. They do not exercise real network requests, Flask authorization, or database transaction compensation. The existing local photograph implementation remains unchanged. Next I will exercise the actual adapter against the dedicated private bucket with generated JPEG bytes and remove only the unique synthetic object.
