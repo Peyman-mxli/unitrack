@@ -4147,8 +4147,11 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Referrer-Policy"), "no-referrer")
         self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
-    def _ut006_startup_configuration(self, *, hosted, production, secret):
+    def _ut006_startup_configuration(self, *, hosted, production, secret,
+                                     imported_hosted=None, directory=None,
+                                     return_app=False):
         """Exercise the actual factory up to DB initialization without touching data."""
+        from contextlib import nullcontext
         import app as app_module
         from pathlib import Path
         from unittest.mock import patch
@@ -4160,6 +4163,7 @@ class UniTrackTests(unittest.TestCase):
 
         def capture(flask_app):
             captured["config"] = dict(flask_app.config)
+            captured["app"] = flask_app
             raise ReachedDatabaseInitialization()
 
         environment = dict(os.environ)
@@ -4178,10 +4182,14 @@ class UniTrackTests(unittest.TestCase):
         # the deployment policy rather than trusting these values.
         environment["UNITRACK_REQUIRE_ADMIN_MFA"] = "false"
 
-        with tempfile.TemporaryDirectory(prefix="unitrack-ut006-") as folder:
+        location = (tempfile.TemporaryDirectory(prefix="unitrack-ut006-")
+                    if directory is None else nullcontext(directory))
+        with location as folder:
             with patch.dict(os.environ, environment, clear=True):
                 with patch.object(app_module, "BASE_DIR", folder):
-                    with patch.multiple(app_module.Config, IS_HOSTED=hosted,
+                    with patch.multiple(app_module.Config,
+                                        IS_HOSTED=(hosted if imported_hosted is None
+                                                   else imported_hosted),
                                         ADMIN_MFA_REQUIRED=False,
                                         ALLOW_LOCAL_SELF_ACCESS_SCANS=True,
                                         REMEMBER_COOKIE_SECURE=False,
@@ -4193,7 +4201,8 @@ class UniTrackTests(unittest.TestCase):
                             except ReachedDatabaseInitialization:
                                 pass
             self.assertIn("config", captured, "Factory did not reach database initialization")
-            return captured["config"], Path(folder, ".unitrack-secret").exists()
+            return (captured["app"] if return_app else captured["config"],
+                    Path(folder, ".unitrack-secret").exists())
 
     def test_ut006_hosted_missing_secret_fails_before_database(self):
         """Hosted startup must not silently generate a disposable local signing key."""
@@ -4202,8 +4211,11 @@ class UniTrackTests(unittest.TestCase):
 
     def test_ut006_hosted_weak_secret_fails_before_database(self):
         """Hosted startup must enforce the production secret minimum."""
-        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
-            self._ut006_startup_configuration(hosted=True, production=False, secret="weak")
+        for key in ("weak", " " * 48, "short" + " " * 48):
+            with self.subTest(case="short or whitespace-padded secret"):
+                with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+                    self._ut006_startup_configuration(
+                        hosted=True, production=False, secret=key)
 
     def test_ut006_hosted_requires_mfa_and_secure_policy(self):
         """Explicit opt-out must not weaken the hosted administrator security policy."""
@@ -4234,6 +4246,132 @@ class UniTrackTests(unittest.TestCase):
         self.assertTrue(config["ENFORCE_OPERATOR_SCANS"])
         self.assertFalse(config["ALLOW_LOCAL_SELF_ACCESS_SCANS"])
         self.assertFalse(config["DEBUG"])
+
+    def test_ut006_detects_hosted_mode_after_config_import(self):
+        """A stale false Config.IS_HOSTED must not bypass startup validation."""
+        import secrets
+        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+            self._ut006_startup_configuration(
+                hosted=True, production=False, secret=None, imported_hosted=False)
+        config, created = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=secrets.token_urlsafe(48),
+            imported_hosted=False)
+        self.assertTrue(config["IS_HOSTED"])
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertFalse(created)
+
+    def test_ut006_fresh_process_hosted_policy(self):
+        """Import configuration in a fresh process using only synthetic settings."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        environment = dict(os.environ)
+        for name in ("SECRET_KEY", "UNITRACK_ENV", "RENDER_SERVICE_ID",
+                     "RENDER_EXTERNAL_HOSTNAME", "RENDER",
+                     "UNITRACK_REQUIRE_ADMIN_MFA"):
+            environment.pop(name, None)
+        environment.update(RENDER="true", UNITRACK_REQUIRE_ADMIN_MFA="false",
+                           FLASK_DEBUG="True")
+        script = """
+import os
+import secrets
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import app
+
+class StopAtDatabase(Exception):
+    pass
+
+with tempfile.TemporaryDirectory() as folder:
+    def capture(flask_app):
+        cfg = flask_app.config
+        assert cfg["IS_HOSTED"] and cfg["ADMIN_MFA_REQUIRED"]
+        assert cfg["SESSION_COOKIE_SECURE"] and cfg["REMEMBER_COOKIE_SECURE"]
+        assert cfg["SESSION_COOKIE_HTTPONLY"] and cfg["REMEMBER_COOKIE_HTTPONLY"]
+        assert cfg["ENFORCE_OPERATOR_SCANS"] and not cfg["ALLOW_LOCAL_SELF_ACCESS_SCANS"]
+        assert not cfg["DEBUG"]
+        raise StopAtDatabase()
+
+    with patch.object(app, "BASE_DIR", folder), patch.object(app.db, "init_app", side_effect=capture) as init:
+        try:
+            app.create_app()
+        except RuntimeError as error:
+            assert "SECRET_KEY" in str(error)
+        else:
+            raise AssertionError("Missing hosted secret was accepted")
+        assert not init.called
+        assert not Path(folder, ".unitrack-secret").exists()
+        os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)
+        try:
+            app.create_app()
+        except StopAtDatabase:
+            pass
+        else:
+            raise AssertionError("Factory did not reach database initialization")
+        assert init.call_count == 1
+        assert not Path(folder, ".unitrack-secret").exists()
+"""
+        result = subprocess.run([sys.executable, "-c", script],
+                                cwd=str(Path(__file__).resolve().parents[1]),
+                                env=environment, capture_output=True,
+                                text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ut006_configured_key_preserves_crypto_across_factories(self):
+        """The same configured key must preserve existing synthetic signed data."""
+        import secrets
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from flask import session
+        from app.services import permanent_credential_service as qr
+        from app.services import password_reset_service as reset
+        from app.services.admin_mfa_service import new_totp_secret, encrypt_secret, decrypt_secret
+        from app.utils.session_security import bind_authenticated_session, is_current_password_session
+
+        key = secrets.token_urlsafe(48)
+        first, created_first = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key, return_app=True)
+        second, created_second = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key, return_app=True)
+        self.assertFalse(created_first or created_second)
+        user = SimpleNamespace(id=123, role="estudiante", email="synthetic@example.test",
+                               password_hash="synthetic-hash", is_active_user=True)
+        payload = {"uid": user.id, "gen": 1}
+        with first.test_request_context():
+            qr_token = qr._serializer().dumps(payload)
+            manual_code = qr._code(user, 1)
+            totp_secret = new_totp_secret()
+            encrypted = encrypt_secret(totp_secret)
+            reset_token = reset.generate_password_reset_token(user)
+            bind_authenticated_session(user)
+            cookie = first.session_interface.get_signing_serializer(first).dumps(dict(session))
+        with second.test_request_context():
+            self.assertEqual(qr._serializer().loads(qr_token), payload)
+            self.assertEqual(qr._code(user, 1), manual_code)
+            self.assertEqual(decrypt_secret(encrypted), totp_secret)
+            with patch.object(reset, "get_user_by_email", return_value=user):
+                resolved, error = reset.verify_password_reset_token(reset_token)
+                self.assertIs(resolved, user)
+                self.assertIsNone(error)
+            session.update(second.session_interface.get_signing_serializer(second).loads(cookie))
+            self.assertTrue(is_current_password_session(user))
+
+    def test_ut006_local_fallback_key_is_reused(self):
+        """Local development retains its existing private key and optional MFA."""
+        from pathlib import Path
+        with tempfile.TemporaryDirectory(prefix="unitrack-ut006-local-") as folder:
+            first, created_first = self._ut006_startup_configuration(
+                hosted=False, production=False, secret=None, directory=folder)
+            saved = Path(folder, ".unitrack-secret").read_bytes()
+            second, created_second = self._ut006_startup_configuration(
+                hosted=False, production=False, secret=None, directory=folder)
+            self.assertTrue(created_first and created_second)
+            self.assertEqual(first["SECRET_KEY"], second["SECRET_KEY"])
+            self.assertEqual(Path(folder, ".unitrack-secret").read_bytes(), saved)
+            self.assertFalse(second["ADMIN_MFA_REQUIRED"])
+            self.assertFalse(second["SESSION_COOKIE_SECURE"])
 
     def test_production_rejects_weak_session_secret(self):
         from app import create_app

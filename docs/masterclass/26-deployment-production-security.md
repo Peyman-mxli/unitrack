@@ -46,3 +46,7 @@ From `config.py`, lines 90–102 at the reviewed revision. Excerpt may require s
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 
 [Return to course index](README.md)
+
+## UT-006 — Deployment policy and key continuity (verification pending)
+
+Hosted and production startup now require an explicitly configured persistent SECRET_KEY with the existing 32-character minimum (excluding surrounding whitespace for validation), and enforce administrator MFA, secure session and remember cookies, operator-only scans and disabled debug. An MFA opt-out cannot weaken a hosted/production startup. Local development continues to reuse its private key file. The minimum length cannot prove entropy or persistent hosting configuration. Preserve the exact existing valid key; do not rotate it without a separate recovery plan. If a deployment previously relied on a generated local key or has a weak/missing key, review privately before deploying because startup will fail closed. See [UT-006 investigation](../bug-investigation/UT-006-hosted-secret-mfa.md). Actual hosted configuration and the corrected tests are not yet verified.

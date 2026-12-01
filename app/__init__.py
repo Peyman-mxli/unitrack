@@ -20,7 +20,7 @@ from flask_login import LoginManager, current_user, logout_user, login_required
 from flask_migrate import Migrate
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from config import Config
+from config import Config, is_hosted_environment, is_production_environment
 from .database import db
 
 # ✅ REGISTERED BLUEPRINTS
@@ -51,20 +51,30 @@ def create_app():
 
     app.config.from_object(Config)
 
-    # Only trust the final reverse proxy in the Render hosting environment.
-    # This ensures authentication limits see the actual client IP and Flask
-    # knows that public requests used HTTPS.
-    if app.config.get("IS_HOSTED"):
+    # Re-evaluate deployment markers at factory startup, even if Config was
+    # imported before the environment was configured. Never weaken an already
+    # detected hosted mode because a marker disappears.
+    hosted = bool(app.config.get("IS_HOSTED") or is_hosted_environment())
+    app.config["IS_HOSTED"] = hosted
+    hardened = hosted or is_production_environment()
+
+    # Trust the final reverse proxy only in the Render hosting environment.
+    if hosted:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
     app.config["SQLALCHEMY_DATABASE_URI"] = Config.SQLALCHEMY_DATABASE_URI
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = Config.SQLALCHEMY_TRACK_MODIFICATIONS
-    # Production must supply its own SECRET_KEY. Local development receives
-    # a persistent random key, stored outside Git so sessions survive restarts.
+    # Hosted and production services must supply the same persistent key
+    # across restarts. Never read or generate a local fallback in these modes.
+    # The minimum length is a configuration guard, not an entropy estimate.
     configured_key = os.environ.get("SECRET_KEY")
-    environment = os.environ.get("UNITRACK_ENV", "").strip().lower()
-    if environment == "production" and (not configured_key or len(configured_key) < 32):
-        raise RuntimeError("Set a unique SECRET_KEY with at least 32 characters in production.")
+    if hardened and (not configured_key or len(configured_key.strip()) < 32):
+        raise RuntimeError(
+            "Set a unique, persistent SECRET_KEY with at least 32 characters "
+            "in hosted and production environments."
+        )
+    # Only local development may use its existing private key file. Retain
+    # the exact configured key; never silently trim or rotate it.
     if not configured_key:
         local_key_path = os.path.join(BASE_DIR, ".unitrack-secret")
         try:
@@ -81,11 +91,21 @@ def create_app():
         if not configured_key:
             raise RuntimeError("Local secret key file is empty.")
     app.config["SECRET_KEY"] = configured_key
-    if environment == "production" or app.config.get("IS_HOSTED"):
-        # Never allow accidental debug or insecure cookies on a hosted service.
-        app.config["DEBUG"] = False
-        app.config["SESSION_COOKIE_SECURE"] = True
-        app.config["ENFORCE_OPERATOR_SCANS"] = True
+    if hardened:
+        # Deployment security invariants must not depend on stale imported
+        # defaults or an explicit opt-out environment variable.
+        app.config.update(
+            DEBUG=False,
+            SESSION_COOKIE_SECURE=True,
+            SESSION_COOKIE_HTTPONLY=True,
+            SESSION_COOKIE_SAMESITE="Lax",
+            REMEMBER_COOKIE_SECURE=True,
+            REMEMBER_COOKIE_HTTPONLY=True,
+            REMEMBER_COOKIE_SAMESITE="Lax",
+            ADMIN_MFA_REQUIRED=True,
+            ENFORCE_OPERATOR_SCANS=True,
+            ALLOW_LOCAL_SELF_ACCESS_SCANS=False,
+        )
 
     db.init_app(app)
     migrate.init_app(app, db)
