@@ -413,3 +413,15 @@ Private Storage synthetic rehearsal
 All four reported verification groups passed. The supplied output ends before the final PASS/REVIEW REQUIRED suffix, so I do not record an unobserved final exit status. The actual requests verify successful privileged storage access, exact synthetic byte readback, rejection of the four tested unprivileged requests, and removal of the generated test objects. HTTP 400 is the observed response for the denied requests; it is not a claim that all future access-control errors return that status.
 
 Next: confirm the final process exit status and rerun the saved read-only Private Bucket Configuration Audit to verify the full bucket is empty. Then implement a server-only storage adapter using the already exercised HTTPS operations, strict object-name validation, no redirects, bounded responses, safe error reporting, and opt-in configuration. Keep existing local photo paths and default behavior until the adapter and Flask authorization/transaction-compensation tests pass. Do not expose privileged keys in browser code, configure Render, transfer real photographs or migrate production data. No production cutover is authorized.
+
+### Synthetic Storage final execution status — confirmed
+
+I subsequently supplied the complete terminal ending:
+
+```text
+Private Storage synthetic rehearsal: PASS
+$LASTEXITCODE
+0
+```
+
+The final process status is now verified. All reported synthetic API checks completed successfully, including cleanup of the unique rehearsal prefix. The independent whole-bucket object count is still pending; rerun the saved UT-024 - Private Bucket Configuration Audit and confirm total_objects=0 before proceeding with the adapter. No production deployment or real photograph transfer was performed.
