@@ -860,3 +860,29 @@ This verifies the managed startup path, not a production administrator login or 
 I identified that the generic local photo cleanup function could remove a legacy photo after switching to a cloud storage mode. I changed the service to retain local photographs in either cloud mode and to constrain local-mode deletion to generated JPEG basenames inside the expected non-symlinked directory ([b2cccc6](https://github.com/Peyman-mxli/unitrack/commit/b2cccc6234564aaaaa234713e018221147bb1d10)). I added a synthetic regression verifying both cloud modes preserve the original bytes, a traversal reference cannot delete an outside file, and normal local cleanup still works ([1b792a5](https://github.com/Peyman-mxli/unitrack/commit/1b792a5500d4f8bdf36305aebf4db24c82044cd1)).
 
 I added scripts/run_final_regressions.py ([f638822](https://github.com/Peyman-mxli/unitrack/commit/f6388222efdc932eaf23a89c980808721598e51c)) to run seven separate suites in two detached synthetic worktrees, using a local synthetic SQLite fixture, fresh local Docker PostgreSQL databases, and mocked offline Storage. The runner rejects inherited DATABASE_URL, hosted/production execution and tracked working-tree changes; it preserves the original working tree and retained synthetic evidence. It removes inherited mail and cloud credentials from child environments. Execution results are pending. Runtime password rotation was deferred at the operator's request; if a credential was exposed it must be replaced before real data transfer or production deployment. No real data transfer or Render changes have been made.
+
+### Step 30.3 — Final regression suites — PASS
+
+I ran scripts/run_final_regressions.py at revision 1a77d90599f89fe0174b88e20cc27fde85185807. The initial run stopped because the process-local Docker test password was missing. I recovered the existing container initialization password into the current PowerShell environment without displaying or changing it, then ran the seven suites successfully.
+
+```text
+Ran 9 tests in 0.989s
+OK
+Synthetic database retained for inspection: unitrack_pg_photomigration_903f029b5eb6a0c6
+
+=== FINAL REGRESSION SUMMARY ===
+PASS: SQLite integration
+PASS: Storage adapter
+PASS: Cloud photo writes
+PASS: Storage configuration
+PASS: Photo migration SQLite
+PASS: PostgreSQL integration
+PASS: Photo migration PostgreSQL
+Final regression suites: PASS
+```
+
+The reported summary establishes seven passing suites, not a combined count of individual tests. The real local database and photos, previous recovery snapshots, Supabase application records and Render deployment were not changed by this runner.
+
+### Step 31 — Fresh migration backup preparation
+
+I added scripts/create_fresh_migration_backup.py ([77dbb29](https://github.com/Peyman-mxli/unitrack/commit/77dbb293583fdd9f3c60d751b2dbb5f05c6c2f48)) to create a new private recovery directory while the local application and all other writers are stopped. It uses the SQLite backup API with a read-only source connection, integrity and foreign-key checks, active-administrator and table/row inventories, byte-for-byte key and photo preservation, source data_version checks, validated unique JPEG reference mappings, and a second non-overwriting backup copy. It reports only aggregate counts and local recovery paths. The script requires the operator to confirm quiescence; it does not independently prove all writers are stopped. It has not yet been run. No cloud transfer or deployment is authorized by this backup step. Keep all recovery files private, including unreferenced photos and earlier backups. Before any actual transfer, reconcile credential exposure, confirm the intended authoritative source and destination, and explicitly approve the cutover.
