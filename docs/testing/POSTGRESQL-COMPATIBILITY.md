@@ -941,3 +941,19 @@ PENDING: selected administrator has no enabled MFA; no authenticator proof
 ```
 
 The password, QR and encryption continuity checks passed. The script intentionally returned a pending status for physical authenticator verification because MFA is not enabled for the selected administrator. This is not a complete MFA authentication pass. The next isolated application-clone rehearsal exercises real browser login, mandatory MFA enrollment, replay protection, a fresh MFA challenge and private photo serving without modifying the recovery target. No real cloud transfer or Render deployment has occurred.
+
+### Step 34 — Fresh recovery application login and automated MFA rehearsal — PASS
+
+I ran the actual Flask application rehearsal against a separate private local PostgreSQL clone, unitrack_pg_appcheck_d049202d81bcdadc, derived from the verified 146-record recovery target. I privately supplied my existing administrator credentials and exercised the application login and MFA routes.
+
+```text
+PASS: full application booted on isolated clone; 30 tables, 146 records
+PASS: actual browser login route established restored administrator session
+PASS: mandatory MFA enrollment and protected dashboard access on clone
+PASS: fresh login requires MFA and used TOTP is rejected
+PASS: fresh in-process TOTP accepted; protected dashboard accessible
+PASS: anonymous photo access denied; authenticated photo bytes and headers verified
+Local application login and automated MFA rehearsal: PASS
+```
+
+This establishes restored password authentication, mandatory MFA enrollment, replay protection, protected dashboard access and private administrator photograph serving on an isolated local PostgreSQL clone. Physical authenticator enrollment, remaining profile and visitor photograph serving, actual cloud transfer and Render authentication remain separate checks. The original recovery target and snapshot must be retained; the modified application clone is not the production migration source. No real cloud transfer or Render deployment has occurred.
