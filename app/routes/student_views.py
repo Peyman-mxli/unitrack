@@ -1261,7 +1261,8 @@ def access_control_page():
 
     self_scan_enabled = bool(current_app.config.get("ALLOW_LOCAL_SELF_ACCESS_SCANS", False))
     self_report_enabled = bool(current_app.config.get("ENFORCE_OPERATOR_SCANS", False))
-    scan_result = None
+    from app.services.scan_browser_flow import redirect_after_scan, take_scan_feedback
+    scan_result = take_scan_feedback() if request.method == "GET" else None
     if request.method == "POST":
         from app.services.scan_token_service import resolve_scan_token
         from app.services.permanent_credential_service import (
@@ -1321,6 +1322,7 @@ def access_control_page():
                     "success": False,
                     "message": "Código inválido, caducado o ya utilizado. Genera un nuevo QR.",
                 }
+        return redirect_after_scan(scan_result)
 
     selected_date = request.args.get("date", "").strip()
     access_message = request.args.get("message", "").strip()
