@@ -133,8 +133,41 @@ Schema check passed: all expected tables and columns exist.
 
 No foreign-key warning appeared in the supplied output. This audit compares model tables and expected columns, not all PostgreSQL constraints or all recovery file bytes. The utility reports selected table counts rather than the full inventory. No data was changed.
 
-### Next gate: byte-level recovery verification (pending)
+### Byte-level recovery verification — passed
 
 `scripts/verify_recovery_backup.py` compares the recovery SQLite snapshot with its original backup, the private signing-key copy with the original local key, and all private photo files by relative path and SHA-256 digest. It checks SQLite integrity and foreign-key violations and audits user and visitor photo references without printing filenames, hashes, secret values or user records. Legacy photos are flagged for separate recovery, not silently copied. The checks are read-only; the runner never initializes Flask or connects to a network database.
 
 The comparison is against the saved snapshot, not the current live SQLite file, which may have changed since administrator login. A passing result does not establish online Render record availability, cloud storage durability or key compatibility. The next engineering stage is a synthetic migration rehearsal before transferring any real data.
+
+### Verified recovery result — December 1, 2026
+
+Source revision: [ee4a475](https://github.com/Peyman-mxli/unitrack/commit/ee4a4759e8b45b97edad5367c0c50ea368875166). I executed the private recovery verification and obtained:
+
+```text
+Snapshot byte-for-byte match: True
+Local secret backup byte-for-byte match: True
+Private photo files in recovery: 13
+Private photo inventory and content match: True
+SQLite integrity: OK
+Foreign-key violations: 0
+Tables: 30
+Total records: 144
+Database photo references: 8
+Missing private recovery references: 0
+Legacy photo references requiring separate backup: 0
+Missing legacy source references: 0
+Unrecognized photo references: 0
+Recovery verification: PASS
+```
+
+The recovery snapshot, secret-key copy and all 13 private files match their local originals. Eight database photo references were checked, with no missing or unrecognized references. No sensitive values or filenames are published. This is a byte-level recovery audit, not a full application restore drill. The backup is not encrypted by the copy procedure and should be stored securely. A fresh consistent backup is required before cutover if the local application has changed since this snapshot.
+
+## Synthetic migration rehearsal — pending execution
+
+`scripts/rehearse_postgres_migration.py` creates a temporary synthetic SQLite database from the actual 30 model tables and a unique PostgreSQL database in the existing local Docker container. It never opens the real database or key file and does not connect to Supabase. The rehearsal transfers a small representative fixture across the complete table inventory using typed SQLAlchemy values and foreign-key dependency order. It deliberately injects a late failure to verify transaction rollback, compares every copied row and column after commit, aligns populated serial sequences, tests foreign-key rejection and inserts a new synthetic user to confirm ID advancement. No actual production transfer is implemented or authorized by this rehearsal.
+
+```powershell
+python scripts/rehearse_postgres_migration.py
+```
+
+Result: pending. The fixture populates representative identity, security, access and visitor tables; unpopulated tables are checked for schema and empty-row equality. A separate dry-run against the actual recovery snapshot in a local protected target, and verification of real credential and photo continuity, remain necessary before production cutover.
