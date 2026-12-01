@@ -3,6 +3,7 @@
 All registration and role settings routes use this one entrypoint.
 Existing photo files remain valid and are never removed during this migration.
 """
+import re
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -116,10 +117,23 @@ def delete_profile_photo(relative_path):
         current_app.logger.info("Cloud photograph retained for reference reconciliation")
         return
     prefix = "private_uploads/profile_photos/"
-    if not relative_path or not relative_path.startswith(prefix):
+    if not isinstance(relative_path, str) or not relative_path.startswith(prefix):
         return
-    path = Path(current_app.root_path).parent / relative_path
+    # In either cloud mode retain legacy local files and newly staged local
+    # files: generic cleanup cannot establish reference ownership.
+    if current_app.config.get("UNITRACK_PHOTO_STORAGE_MODE", "local") != "local":
+        current_app.logger.info("Local photograph retained for migration reconciliation")
+        return
+    filename = relative_path[len(prefix):]
+    if not re.fullmatch(r"[A-Za-z0-9]{1,24}_[0-9a-f]{32}\.jpg", filename):
+        return
+    root = Path(current_app.root_path).parent.resolve()
+    directory = root / "private_uploads" / "profile_photos"
+    path = directory / filename
     try:
+        if (directory.parent.is_symlink() or directory.is_symlink()
+                or path.is_symlink() or path.resolve().parent != directory):
+            return
         path.unlink(missing_ok=True)
     except OSError:
         current_app.logger.exception("Failed to discard uncommitted profile photo")
