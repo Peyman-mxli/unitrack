@@ -31,6 +31,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True)
     parser.add_argument("--recovery", type=Path, required=True)
+    parser.add_argument("--expected-rows", type=int, default=144,
+                        help="Verified record count of the selected recovery snapshot")
     args = parser.parse_args()
     stage = "environment"
     app = db = None
@@ -99,10 +101,10 @@ def main():
             require(tuple(ident) == (clone, USER), "Unexpected application database")
             require(app.config["ADMIN_MFA_REQUIRED"], "MFA enforcement not active")
             require(sum(db.session.execute(db.select(db.func.count()).select_from(t)).scalar_one()
-                        for t in db.metadata.sorted_tables) == 144,
+                        for t in db.metadata.sorted_tables) == args.expected_rows and args.expected_rows > 0,
                     "Clone inventory changed at startup")
             require(len(db.metadata.tables) == 30, "Unexpected table inventory")
-        print("PASS: full application booted on isolated clone; 30 tables, 144 records", flush=True)
+        print("PASS: full application booted on isolated clone; 30 tables,", args.expected_rows, "records", flush=True)
 
         stage = "interactive administrator login"
         login = hidden("Existing administrator username or email: ").strip()
