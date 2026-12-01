@@ -45,7 +45,7 @@ PostgreSQL bootstrap gate: PASS (synthetic data only)
 
 All five reported checks passed. The untracked MainPage.png was preserved. The result verifies initial schema creation and basic operations, not full application compatibility or production readiness.
 
-## Next regression gate — pending execution
+## Targeted regression gate — verified
 
 `tests/run_postgresql_regressions.py` reuses fifteen existing regression methods in `tests/test_unitrack.py` with a separate PostgreSQL fixture. It exercises four UT-003 concurrent scan checks, two UT-004 atomic approval checks, and nine UT-005 authentication and IP-rate-limit checks. It creates a unique local synthetic database for each run and leaves it available for inspection. It refuses an existing DATABASE_URL or hosted environment, uses a generated test-only signing key and removes mail credentials from its process. It never drops or targets the original database, bootstrap database or Supabase project. No runtime application code or ordinary SQLite test fixture was modified.
 
@@ -53,4 +53,43 @@ All five reported checks passed. The untracked MainPage.png was preserved. The r
 python tests/run_postgresql_regressions.py
 ```
 
-Result: pending. Record exact source revision, output, failures and elapsed time after execution. Do not count these fifteen cases as passing until actual results are available.
+### Verified execution — December 1, 2026
+
+Source revision: [ff14daa](https://github.com/Peyman-mxli/unitrack/commit/ff14daaf6beb897200707a4376defd1e19633716).
+
+I ran the fifteen existing regression cases on PostgreSQL 17.12 using the separate synthetic database `unitrack_pg_regression_af2fd72e44d75b1e`. The reported unittest summary was:
+
+```text
+Ran 15 tests in 22.373s
+
+OK
+```
+
+| Investigation | Verified cases | Result |
+|---|---:|---|
+| UT-003 concurrent permanent and visitor check-in/checkout | 4 | PASS |
+| UT-004 approval rollback and concurrent approval | 2 | PASS |
+| UT-005 account counters, unlock tokens, concurrent lock transition, expired lock and IP rate limiting | 9 | PASS |
+
+The final case deliberately simulated a failed rate-limit reservation and emitted the expected warning `Authentication rate limiter unavailable.` The final unittest status was OK, so this warning is not an unexpected regression. One pasted per-test line (permanent checkout) was malformed; the reported final summary confirms the aggregate 15-test successful run. No unexpected failures were reported. Combined with the five bootstrap checks, this gives 20 successful checks across the two gates.
+
+## Broad PostgreSQL regression gate — pending execution
+
+The opt-in `--all` mode selects 108 of the 110 existing test methods, excluding two SQLite-specific database-health tests. The full run includes tests that write synthetic photos, so it must run in a disposable clean Git worktree, not the working installation. The runner rejects a checkout containing local database, recovery, key or private upload paths, creates a new local synthetic PostgreSQL database and supplies a test-only secret. It does not copy real records or connect to Supabase.
+
+From the original PowerShell terminal (retain the test password variable):
+
+```powershell
+git pull --ff-only origin test/postgresql-compatibility
+$pgWorktree = Join-Path $env:TEMP ("unitrack-pg-suite-" + [guid]::NewGuid().ToString("N"))
+git worktree add --detach $pgWorktree HEAD
+if ($LASTEXITCODE -ne 0) { throw "Test worktree creation failed" }
+Push-Location $pgWorktree
+try {
+    & C:\unitrack-new\.venv\Scripts\python.exe tests\run_postgresql_regressions.py --all
+} finally {
+    Pop-Location
+}
+```
+
+The worktree and synthetic database are retained for inspection. No production migration, storage adapter or hosted database recovery is implied by passing the regression tests. Record actual results before claiming broader compatibility. The existing SQLite suite remains unchanged.

@@ -5,6 +5,7 @@ The Docker test password must be in UNITRACK_TEST_DB_PASSWORD. Each invocation
 creates a uniquely named disposable database, left intact for inspection.
 The SQLite fixture and ordinary unittest discovery remain unchanged.
 """
+import argparse
 import importlib.util
 import os
 from pathlib import Path
@@ -40,6 +41,15 @@ TESTS = (
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--all", action="store_true",
+                        help="Run all compatible tests in a clean disposable checkout.")
+    args = parser.parse_args()
+    if args.all:
+        for relative in ("unitrack.db", ".unitrack-secret", "private_uploads",
+                         "backups", "app/static/img/MainPage.png"):
+            if (ROOT / relative).exists():
+                raise SystemExit("Full suite requires a clean disposable checkout; found " + relative)
     if "DATABASE_URL" in os.environ:
         raise SystemExit("Refusing to run with an existing DATABASE_URL.")
     if (os.environ.get("RENDER_SERVICE_ID")
@@ -131,10 +141,20 @@ def main():
                 cls.db.session.remove()
                 cls.db.engine.dispose()
 
-    # Explicit selection avoids accidentally running SQLite-specific tests.
-    suite = unittest.TestSuite(PostgreSQLRegressions(method) for method in TESTS)
+    # The full suite excludes only the two SQLite-specific database-health
+    # tests. File-writing tests run in a separate clean checkout.
+    excluded = {
+        "test_database_health_creates_verified_backup_without_changing_rows",
+        "test_database_health_detects_missing_corrupt_and_outdated_schema",
+    }
+    methods = (
+        [method for method in unittest.defaultTestLoader.getTestCaseNames(original.UniTrackTests)
+         if method not in excluded]
+        if args.all else TESTS
+    )
+    suite = unittest.TestSuite(PostgreSQLRegressions(method) for method in methods)
     print("PostgreSQL regression database:", name, flush=True)
-    print("Selected existing regression cases:", len(TESTS), flush=True)
+    print("Selected existing regression cases:", len(methods), flush=True)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     print("Synthetic database retained for inspection:", name, flush=True)
     return 0 if result.wasSuccessful() else 1
