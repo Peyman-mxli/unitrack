@@ -842,6 +842,7 @@ def build_admin_dashboard_context():
         db.select(AccessLog.student_id).where(
             AccessLog.check_out_time.is_(None),
             AccessLog.access_status == "checked_in",
+            AccessLog.access_method != "self_report",
         ).distinct()
     ).scalars().all())
     role_counts = {
