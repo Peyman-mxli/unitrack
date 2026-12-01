@@ -276,7 +276,8 @@ def access_control_page():
     scan_result = None
     if request.method == "POST":
         qr_text = (request.form.get("pass_code") or request.form.get("qr_text") or "").strip()
-        data, status_code = process_access_scan_qr_text(qr_text)
+        from app.routes.student_views import process_member_operator_scan
+        data, status_code = process_member_operator_scan(qr_text)
         scan_result = {
             "success": bool(data.get("success")),
             "message": data.get("message", ""),
@@ -291,7 +292,7 @@ def access_control_page():
     status = get_user_current_access_status(current_user.id)
     records = build_access_table_rows(current_user)
     from app.services.access_log_service import (
-        build_personal_access_events, count_personal_access_events
+        build_personal_access_events, count_personal_access_events, get_member_self_report_status
     )
     selected_date = request.args.get("date", "").strip()
     parsed_date = None
@@ -325,6 +326,8 @@ def access_control_page():
         access_error=request.args.get("error"),
         operator_scan_url=url_for("professor_views.access_control_page"),
         scan_result=scan_result,
+        self_report_enabled=bool(current_app.config.get("ENFORCE_OPERATOR_SCANS", False)),
+        self_report_status=get_member_self_report_status(current_user.id),
         access_qr_image=access_qr_image,
         access_qr_payload=access_qr_payload,
         access_qr_id_code=access_qr_id_code,
