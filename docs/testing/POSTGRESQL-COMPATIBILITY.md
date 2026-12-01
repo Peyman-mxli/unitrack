@@ -540,3 +540,15 @@ Synthetic database retained for inspection: unitrack_pg_regression_e2d192d1c56b2
 The broad runner selects 110 of the 112 application tests, excluding the two SQLite-specific database-health tests. The reported aggregate result is 110/110, including the new mock-backed cloud photo authorization and transaction integration tests. The full per-test log and exact local HEAD were not supplied. The earlier SQLite regression passed 112/112 in 64.704 seconds. The separate transport and write-service suites passed 12/12 and 8/8 respectively. These are overlapping test executions, not a count of distinct cases.
 
 Next: introduce explicit startup configuration for the dedicated Storage adapter, with local mode as the default and strict rejection of invalid cloud configuration. Keep credentials process-local or in a protected server environment; do not commit secrets. Run offline configuration tests and an isolated synthetic application rehearsal before actual photograph migration. The retained PostgreSQL test database, local recovery source and Render service must not be modified or deleted as part of configuration development. Production cutover is not authorized.
+
+## Step 26 — Explicit private storage runtime configuration
+
+I synchronized the runtime configuration implementation and its tests at [2f10ea5](https://github.com/Peyman-mxli/unitrack/commit/2f10ea57705b729d3f8ce0a4a1547dfcf5d89e47). The supplied summary for `test_photo_storage_config.py` was:
+
+```text
+Ran 8 tests in 0.013s
+
+OK
+```
+
+All eight configuration tests passed. The helper supports local (default), supabase-read (cloud reads only) and supabase (cloud reads and writes). Cloud mode rejects invalid/missing secrets and debug mode, and does not put credentials into Flask config. These offline tests do not prove network or application-factory behavior. Next: execute a live synthetic application rehearsal from a clean detached worktree, with a temporary SQLite database, generated accounts and images, and a privately entered dedicated project secret. Track and delete only confirmed synthetic objects, and leave uncertain objects for review. No production activation or real photograph migration is authorized.
