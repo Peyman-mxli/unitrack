@@ -9,21 +9,45 @@ from datetime import datetime, timedelta
 class UniTrackTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        from pathlib import Path
+        from unittest.mock import patch
+
         cls.folder = tempfile.TemporaryDirectory(prefix="unitrack-tests-")
-        os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(cls.folder.name, "test.db").replace("\\", "/")
-        os.environ["FLASK_DEBUG"] = "False"
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.database_path = (Path(cls.folder.name) / "test.db").resolve()
+        database_url = "sqlite:///" + cls.database_path.as_posix()
+        env = patch.dict(os.environ, {
+            "DATABASE_URL": database_url,
+            "FLASK_DEBUG": "False",
+            "UNITRACK_DATABASE_MODE": "bootstrap",
+            "UNITRACK_PHOTO_STORAGE_MODE": "local",
+        })
+        env.start()
+        cls.addClassCleanup(env.stop)
         os.environ.pop("UNITRACK_INITIAL_ADMIN_PASSWORD", None)
         from app import create_app
+        from config import Config
         from app.database import db
         from app.models.user_model import User
         from app.models.academic_models import (
             UniversityClass, ClassEnrollment, ClassMeeting, ClassAttendance
         )
         from werkzeug.security import generate_password_hash
+
+        # Unittest discovery imports the offline photo tests before this
+        # fixture. Config may therefore already have cached a different URI.
+        # Explicitly bind every factory in this test class to the temp DB.
+        binding = patch.object(Config, "SQLALCHEMY_DATABASE_URI", database_url)
+        binding.start()
+        cls.addClassCleanup(binding.stop)
         cls.app = create_app()
         cls.app.config["TESTING"] = True
         cls.db = db
         with cls.app.app_context():
+            if (db.engine.dialect.name != "sqlite"
+                    or not db.engine.url.database
+                    or Path(db.engine.url.database).resolve() != cls.database_path):
+                raise RuntimeError("Refusing to seed a non-isolated test database")
             for username, role in [("Admin", "administrativo"), ("StudentA", "estudiante"),
                                    ("TeacherA", "docente"), ("StaffA", "personal")]:
                 db.session.add(User(
@@ -40,7 +64,37 @@ class UniTrackTests(unittest.TestCase):
         with cls.app.app_context():
             cls.db.session.remove()
             cls.db.engine.dispose()
-        cls.folder.cleanup()
+        # Registered class cleanups restore Config and the environment,
+        # then remove the temporary folder, even if setup failed.
+
+
+    def test_legacy_photo_cleanup_preserves_cloud_mode_and_rejects_escape(self):
+        """Cloud migration must preserve old photo bytes; local cleanup stays confined."""
+        from pathlib import Path
+        from flask import Flask
+        from app.services.profile_photo_service import delete_profile_photo
+        with tempfile.TemporaryDirectory(prefix="unitrack-photo-retention-") as folder:
+            root = Path(folder)
+            app = Flask(__name__, root_path=str(root / "app"))
+            directory = root / "private_uploads" / "profile_photos"
+            directory.mkdir(parents=True)
+            name = "visitor_" + "a" * 32 + ".jpg"
+            relative = "private_uploads/profile_photos/" + name
+            target = directory / name
+            target.write_bytes(b"synthetic-original")
+            outside = root / "private_uploads" / name
+            outside.write_bytes(b"synthetic-outside")
+            with app.app_context():
+                for mode in ("supabase-read", "supabase"):
+                    app.config["UNITRACK_PHOTO_STORAGE_MODE"] = mode
+                    delete_profile_photo(relative)
+                    self.assertEqual(target.read_bytes(), b"synthetic-original")
+                app.config["UNITRACK_PHOTO_STORAGE_MODE"] = "local"
+                delete_profile_photo("private_uploads/profile_photos/../" + name)
+                self.assertEqual(outside.read_bytes(), b"synthetic-outside")
+                delete_profile_photo(relative)
+                self.assertFalse(target.exists())
+                self.assertEqual(outside.read_bytes(), b"synthetic-outside")
 
     def test_admin_mfa_enrollment_challenge_and_one_use_recovery(self):
         """Enrolled administrators need an authenticator or unused backup code."""
@@ -744,8 +798,9 @@ class UniTrackTests(unittest.TestCase):
         import sqlite3
         from scripts import database_health
 
-        database = Path(self.folder.name) / "test.db"
-        with closing(sqlite3.connect(str(database))) as source:
+        database = self.database_path
+        self.assertTrue(database.is_file(), "Expected existing isolated SQLite fixture")
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
             original_users = source.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             original_tables = source.execute(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type='table'"
@@ -769,7 +824,7 @@ class UniTrackTests(unittest.TestCase):
                 self.assertEqual(saved.execute("PRAGMA integrity_check").fetchone()[0], "ok")
                 self.assertEqual(saved.execute("SELECT COUNT(*) FROM users").fetchone()[0],
                                  original_users)
-        with closing(sqlite3.connect(str(database))) as source:
+        with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source:
             self.assertEqual(source.execute("SELECT COUNT(*) FROM users").fetchone()[0],
                              original_users)
             self.assertEqual(source.execute(
@@ -1035,6 +1090,223 @@ class UniTrackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_profile_photo(photo(bytes(huge), "huge.png"), kind="test")
 
+    def test_cloud_photo_upload_routes_preserve_objects_on_commit_errors(self):
+        """Exercise actual student/visitor upload routes with real DB transactions."""
+        from io import BytesIO
+        from uuid import uuid4
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from sqlalchemy import inspect
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorPass, VisitorPassPhoto
+        from app.services.cloud_photo_response import EXTENSION
+
+        def portrait(color, format="PNG"):
+            output = BytesIO()
+            Image.new("RGB", (24, 18), color).save(output, format=format)
+            return output.getvalue()
+
+        old_profile = "photos/student_" + uuid4().hex + ".jpg"
+        old_visitor = "photos/visitor_" + uuid4().hex + ".jpg"
+        objects = {old_profile: portrait("blue", "JPEG"),
+                   old_visitor: portrait("green", "JPEG")}
+        backend = Mock()
+
+        def upload(name, data):
+            self.assertNotIn(name, objects)
+            objects[name] = data
+            return name
+
+        backend.upload.side_effect = upload
+        backend.download.side_effect = objects.__getitem__
+
+        with self.app.app_context():
+            student = self.db.session.execute(self.db.select(User).where(
+                User.username == "StudentA")).scalar_one()
+            admin_user = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            uid, previous = student.id, student.photo_path
+            student.photo_path = "supabase:" + old_profile
+            item = VisitorPass(linked_user_id=uid, full_name="Synthetic rollback test",
+                               purpose="Offline transaction test", issued_by=admin_user.id,
+                               nonce=uuid4().hex, starts_at=datetime.utcnow(),
+                               expires_at=datetime.utcnow() + timedelta(hours=1))
+            self.db.session.add(item)
+            self.db.session.flush()
+            pid = item.id
+            self.db.session.add(VisitorPassPhoto(pass_id=pid,
+                                photo_path="supabase:" + old_visitor))
+            self.db.session.commit()
+
+        try:
+            student_client = self._signed_in_client("StudentA")
+            admin = self._signed_in_client("Admin")
+            targets = (
+                (student_client, "/student/configuration", "/student/configuration/photo",
+                 "photo", User, uid, "/account/profile-photo"),
+                (admin, "/credentials/manage", f"/credentials/visitors/{pid}/photo",
+                 "visitor_photo", VisitorPassPhoto, pid, f"/credentials/visitor-photo/{pid}"),
+            )
+            with patch.dict(self.app.extensions, {EXTENSION: backend}), patch.dict(
+                    self.app.config, {"UNITRACK_CLOUD_PHOTO_WRITES": True}):
+                for client, form_url, route, field, model, pk, read_url in targets:
+                    page = client.get(form_url)
+                    self.assertEqual(page.status_code, 200)
+                    token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+                    self.assertIsNotNone(token)
+                    csrf = token.group(1).decode()
+
+                    def persisted_reference():
+                        with self.app.app_context():
+                            return self.db.session.get(model, pk).photo_path
+
+                    previous_reference = persisted_reference()
+                    original_commit = self.db.session.commit
+
+                    for mode in ("before_commit", "after_commit", "success"):
+                        with self.subTest(route=route, mode=mode):
+                            hits = []
+                            existing_names = set(objects)
+
+                            def injected_commit():
+                                changed = [
+                                    record for record in self.db.session.dirty
+                                    if isinstance(record, model)
+                                    and inspect(record).attrs.photo_path.history.has_changes()
+                                    and str(record.photo_path or "").startswith("supabase:")
+                                ]
+                                if not changed:
+                                    return original_commit()
+                                self.assertEqual(len(changed), 1)
+                                hits.append(changed[0].photo_path)
+                                if mode == "before_commit":
+                                    # Flush actual SQL, then force the route to roll it back.
+                                    self.db.session.flush()
+                                    raise RuntimeError("Synthetic failure before commit")
+                                original_commit()
+                                if mode == "after_commit":
+                                    # Simulate an error reported after the DB committed.
+                                    raise RuntimeError("Synthetic error after commit")
+
+                            with patch.object(self.db.session, "commit",
+                                              side_effect=injected_commit):
+                                response = client.post(route, data={
+                                    "csrf_token": csrf,
+                                    field: (BytesIO(portrait("red")), "fixture.png"),
+                                }, content_type="multipart/form-data")
+                            self.assertIn(response.status_code, (302, 303))
+                            self.assertEqual(len(hits), 1, "Did not exercise intended commit path")
+                            new_names = set(objects) - existing_names
+                            self.assertEqual(len(new_names), 1)
+                            name = new_names.pop()
+                            self.assertEqual(hits[0], "supabase:" + name)
+                            expected = previous_reference if mode == "before_commit" else hits[0]
+                            self.assertEqual(persisted_reference(), expected)
+                            self.assertTrue(existing_names.issubset(objects))
+                            backend.delete.assert_not_called()
+                            with client.get(read_url) as photo:
+                                self.assertEqual(photo.status_code, 200)
+                                self.assertEqual(photo.data, objects[expected.removeprefix("supabase:")])
+                                self.assertTrue(photo.cache_control.private)
+                                self.assertTrue(photo.cache_control.no_store)
+                            previous_reference = expected
+        finally:
+            with self.app.app_context():
+                self.db.session.get(User, uid).photo_path = previous
+                self.db.session.delete(self.db.session.get(VisitorPassPhoto, pid))
+                self.db.session.delete(self.db.session.get(VisitorPass, pid))
+                self.db.session.commit()
+
+    def test_cloud_photo_reads_require_authorization_and_fail_closed(self):
+        """All three real photo routes use an injected mock only after authorization."""
+        from io import BytesIO
+        from uuid import uuid4
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorPass, VisitorPassPhoto
+        from app.services.cloud_photo_response import EXTENSION
+        from app.services.supabase_photo_storage import StorageError
+
+        profile = "photos/profile_" + uuid4().hex + ".jpg"
+        visitor = "photos/visitor_" + uuid4().hex + ".jpg"
+        output = BytesIO()
+        Image.new("RGB", (12, 12), "blue").save(output, format="JPEG")
+        jpeg = output.getvalue()
+        backend = Mock()
+        backend.download.return_value = jpeg
+        with self.app.app_context():
+            student = self.db.session.execute(self.db.select(User).where(
+                User.username == "StudentA")).scalar_one()
+            admin_user = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            uid, previous = student.id, student.photo_path
+            student.photo_path = "supabase:" + profile
+            item = VisitorPass(linked_user_id=uid, full_name="Synthetic photo test",
+                               purpose="Offline authorization test", issued_by=admin_user.id,
+                               nonce=uuid4().hex, starts_at=datetime.utcnow(),
+                               expires_at=datetime.utcnow() + timedelta(hours=1))
+            self.db.session.add(item)
+            self.db.session.flush()
+            pid = item.id
+            self.db.session.add(VisitorPassPhoto(pass_id=pid, photo_path="supabase:" + visitor))
+            self.db.session.commit()
+        account_route = "/account/profile-photo"
+        card_route = f"/credentials/photo/{uid}"
+        visitor_route = f"/credentials/visitor-photo/{pid}"
+        try:
+            student_client = self._signed_in_client("StudentA")
+            teacher_client = self._signed_in_client("TeacherA")
+            admin = self._signed_in_client("Admin")
+            anonymous = self.app.test_client()
+            self.assertNotIn(EXTENSION, self.app.extensions)
+            self.assertEqual(student_client.get(account_route).status_code, 503)
+            with patch.dict(self.app.extensions, {EXTENSION: backend}):
+                for route in (account_route, card_route, visitor_route):
+                    self.assertIn(anonymous.get(route).status_code, (302, 401, 403))
+                self.assertEqual(teacher_client.get(card_route).status_code, 403)
+                self.assertEqual(teacher_client.get(visitor_route).status_code, 403)
+                backend.download.assert_not_called()
+
+                for client, route, name in (
+                    (student_client, account_route, profile),
+                    (student_client, card_route, profile),
+                    (admin, card_route, profile),
+                    (student_client, visitor_route, visitor),
+                    (admin, visitor_route, visitor),
+                ):
+                    with client.get(route) as response:
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.data, jpeg)
+                        self.assertEqual(response.mimetype, "image/jpeg")
+                        self.assertTrue(response.cache_control.private)
+                        self.assertTrue(response.cache_control.no_store)
+                        self.assertEqual(response.cache_control.max_age, 0)
+                        backend.download.assert_called_with(name)
+
+                backend.download.reset_mock()
+                with patch.dict(self.app.config, {"ADMIN_MFA_REQUIRED": True}):
+                    self.assertIn(admin.get(card_route).status_code, (302, 403))
+                    self.assertIn(admin.get(visitor_route).status_code, (302, 403))
+                    backend.download.assert_not_called()
+
+                backend.download.side_effect = StorageError("synthetic upstream failure")
+                response = student_client.get(account_route)
+                self.assertEqual(response.status_code, 503)
+                self.assertNotIn(b"synthetic upstream failure", response.data)
+                backend.download.reset_mock()
+                with self.app.app_context():
+                    self.db.session.get(User, uid).photo_path = "supabase:photos/../invalid.jpg"
+                    self.db.session.commit()
+                self.assertEqual(student_client.get(account_route).status_code, 404)
+                backend.download.assert_not_called()
+        finally:
+            with self.app.app_context():
+                self.db.session.get(User, uid).photo_path = previous
+                self.db.session.delete(self.db.session.get(VisitorPassPhoto, pid))
+                self.db.session.delete(self.db.session.get(VisitorPass, pid))
+                self.db.session.commit()
+
     def test_private_profile_photos_require_login_and_owner(self):
         """Private photos must never be accessible as anonymous static files."""
         from io import BytesIO
@@ -1082,7 +1354,9 @@ class UniTrackTests(unittest.TestCase):
             with student_client.get("/account/profile-photo") as photo:
                 self.assertEqual(photo.status_code, 200)
                 self.assertEqual(photo.mimetype, "image/jpeg")
-                self.assertIn("no-store", photo.headers.get("Cache-Control", ""))
+                self.assertTrue(photo.cache_control.private)
+                self.assertTrue(photo.cache_control.no_store)
+                self.assertEqual(photo.cache_control.max_age, 0)
                 self.assertEqual(photo.data[:3], b"\xff\xd8\xff")
             self.assertEqual(
                 student_client.get("/static/uploads/profile_photos/something.jpg").status_code,
@@ -1109,6 +1383,9 @@ class UniTrackTests(unittest.TestCase):
                 self.db.session.commit()
             with student_client.get("/account/profile-photo") as legacy_response:
                 self.assertEqual(legacy_response.status_code, 200)
+                self.assertTrue(legacy_response.cache_control.private)
+                self.assertTrue(legacy_response.cache_control.no_store)
+                self.assertEqual(legacy_response.cache_control.max_age, 0)
             self.assertEqual(
                 anonymous.get("/static/" + legacy_path).status_code, 403
             )
@@ -2841,7 +3118,9 @@ class UniTrackTests(unittest.TestCase):
         with admin.get(f"/credentials/visitor-photo/{pass_id}") as image_response:
             self.assertEqual(image_response.status_code, 200)
             self.assertEqual(image_response.mimetype, "image/jpeg")
-            self.assertIn("no-store", image_response.headers.get("Cache-Control", ""))
+            self.assertTrue(image_response.cache_control.private)
+            self.assertTrue(image_response.cache_control.no_store)
+            self.assertEqual(image_response.cache_control.max_age, 0)
             self.assertTrue(image_response.data.startswith(b"\xff\xd8"))
         with admin.get(f"/credentials/visitor-qr/{pass_id}") as qr_response:
             self.assertEqual(qr_response.status_code, 200)
@@ -4146,6 +4425,232 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
         self.assertEqual(response.headers.get("Referrer-Policy"), "no-referrer")
         self.assertIn("no-store", response.headers.get("Cache-Control", ""))
+
+    def _ut006_startup_configuration(self, *, hosted, production, secret,
+                                     imported_hosted=None, directory=None,
+                                     return_app=False):
+        """Exercise the actual factory up to DB initialization without touching data."""
+        from contextlib import nullcontext
+        import app as app_module
+        from pathlib import Path
+        from unittest.mock import patch
+
+        class ReachedDatabaseInitialization(Exception):
+            pass
+
+        captured = {}
+
+        def capture(flask_app):
+            captured["config"] = dict(flask_app.config)
+            captured["app"] = flask_app
+            raise ReachedDatabaseInitialization()
+
+        environment = dict(os.environ)
+        for name in ("SECRET_KEY", "UNITRACK_ENV", "RENDER_SERVICE_ID",
+                     "RENDER_EXTERNAL_HOSTNAME", "RENDER",
+                     "UNITRACK_REQUIRE_ADMIN_MFA"):
+            environment.pop(name, None)
+        if hosted:
+            environment["RENDER_SERVICE_ID"] = "synthetic-hosted-test"
+        if production:
+            environment["UNITRACK_ENV"] = "production"
+        if secret is not None:
+            environment["SECRET_KEY"] = secret
+        # Exercise an explicitly unsafe opt-out as well as a potentially
+        # stale imported configuration. The production factory must enforce
+        # the deployment policy rather than trusting these values.
+        environment["UNITRACK_REQUIRE_ADMIN_MFA"] = "false"
+
+        location = (tempfile.TemporaryDirectory(prefix="unitrack-ut006-")
+                    if directory is None else nullcontext(directory))
+        with location as folder:
+            with patch.dict(os.environ, environment, clear=True):
+                with patch.object(app_module, "BASE_DIR", folder):
+                    with patch.multiple(app_module.Config,
+                                        IS_HOSTED=(hosted if imported_hosted is None
+                                                   else imported_hosted),
+                                        ADMIN_MFA_REQUIRED=False,
+                                        ALLOW_LOCAL_SELF_ACCESS_SCANS=True,
+                                        REMEMBER_COOKIE_SECURE=False,
+                                        SESSION_COOKIE_SECURE=False,
+                                        DEBUG=True):
+                        with patch.object(app_module.db, "init_app", side_effect=capture):
+                            try:
+                                app_module.create_app()
+                            except ReachedDatabaseInitialization:
+                                pass
+            self.assertIn("config", captured, "Factory did not reach database initialization")
+            return (captured["app"] if return_app else captured["config"],
+                    Path(folder, ".unitrack-secret").exists())
+
+    def test_ut006_hosted_missing_secret_fails_before_database(self):
+        """Hosted startup must not silently generate a disposable local signing key."""
+        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+            self._ut006_startup_configuration(hosted=True, production=False, secret=None)
+
+    def test_ut006_hosted_weak_secret_fails_before_database(self):
+        """Hosted startup must enforce the production secret minimum."""
+        for key in ("weak", " " * 48, "short" + " " * 48):
+            with self.subTest(case="short or whitespace-padded secret"):
+                with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+                    self._ut006_startup_configuration(
+                        hosted=True, production=False, secret=key)
+
+    def test_ut006_hosted_requires_mfa_and_secure_policy(self):
+        """Explicit opt-out must not weaken the hosted administrator security policy."""
+        import secrets
+        key = secrets.token_urlsafe(48)
+        config, local_key_created = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key)
+        self.assertEqual(config["SECRET_KEY"], key)
+        self.assertFalse(local_key_created)
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertTrue(config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(config["REMEMBER_COOKIE_SECURE"])
+        self.assertTrue(config["ENFORCE_OPERATOR_SCANS"])
+        self.assertFalse(config["ALLOW_LOCAL_SELF_ACCESS_SCANS"])
+        self.assertFalse(config["DEBUG"])
+
+    def test_ut006_production_requires_mfa_and_secure_policy(self):
+        """Production startup must enforce the same policy outside Render."""
+        import secrets
+        key = secrets.token_urlsafe(48)
+        config, local_key_created = self._ut006_startup_configuration(
+            hosted=False, production=True, secret=key)
+        self.assertEqual(config["SECRET_KEY"], key)
+        self.assertFalse(local_key_created)
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertTrue(config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(config["REMEMBER_COOKIE_SECURE"])
+        self.assertTrue(config["ENFORCE_OPERATOR_SCANS"])
+        self.assertFalse(config["ALLOW_LOCAL_SELF_ACCESS_SCANS"])
+        self.assertFalse(config["DEBUG"])
+
+    def test_ut006_detects_hosted_mode_after_config_import(self):
+        """A stale false Config.IS_HOSTED must not bypass startup validation."""
+        import secrets
+        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+            self._ut006_startup_configuration(
+                hosted=True, production=False, secret=None, imported_hosted=False)
+        config, created = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=secrets.token_urlsafe(48),
+            imported_hosted=False)
+        self.assertTrue(config["IS_HOSTED"])
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertFalse(created)
+
+    def test_ut006_fresh_process_hosted_policy(self):
+        """Import configuration in a fresh process using only synthetic settings."""
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        environment = dict(os.environ)
+        for name in ("SECRET_KEY", "UNITRACK_ENV", "RENDER_SERVICE_ID",
+                     "RENDER_EXTERNAL_HOSTNAME", "RENDER",
+                     "UNITRACK_REQUIRE_ADMIN_MFA"):
+            environment.pop(name, None)
+        environment.update(RENDER="true", UNITRACK_REQUIRE_ADMIN_MFA="false",
+                           FLASK_DEBUG="True")
+        script = """
+import os
+import secrets
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+import app
+
+class StopAtDatabase(Exception):
+    pass
+
+with tempfile.TemporaryDirectory() as folder:
+    def capture(flask_app):
+        cfg = flask_app.config
+        assert cfg["IS_HOSTED"] and cfg["ADMIN_MFA_REQUIRED"]
+        assert cfg["SESSION_COOKIE_SECURE"] and cfg["REMEMBER_COOKIE_SECURE"]
+        assert cfg["SESSION_COOKIE_HTTPONLY"] and cfg["REMEMBER_COOKIE_HTTPONLY"]
+        assert cfg["ENFORCE_OPERATOR_SCANS"] and not cfg["ALLOW_LOCAL_SELF_ACCESS_SCANS"]
+        assert not cfg["DEBUG"]
+        raise StopAtDatabase()
+
+    with patch.object(app, "BASE_DIR", folder), patch.object(app.db, "init_app", side_effect=capture) as init:
+        try:
+            app.create_app()
+        except RuntimeError as error:
+            assert "SECRET_KEY" in str(error)
+        else:
+            raise AssertionError("Missing hosted secret was accepted")
+        assert not init.called
+        assert not Path(folder, ".unitrack-secret").exists()
+        os.environ["SECRET_KEY"] = secrets.token_urlsafe(48)
+        try:
+            app.create_app()
+        except StopAtDatabase:
+            pass
+        else:
+            raise AssertionError("Factory did not reach database initialization")
+        assert init.call_count == 1
+        assert not Path(folder, ".unitrack-secret").exists()
+"""
+        result = subprocess.run([sys.executable, "-c", script],
+                                cwd=str(Path(__file__).resolve().parents[1]),
+                                env=environment, capture_output=True,
+                                text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_ut006_configured_key_preserves_crypto_across_factories(self):
+        """The same configured key must preserve existing synthetic signed data."""
+        import secrets
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from flask import session
+        from app.services import permanent_credential_service as qr
+        from app.services import password_reset_service as reset
+        from app.services.admin_mfa_service import new_totp_secret, encrypt_secret, decrypt_secret
+        from app.utils.session_security import bind_authenticated_session, is_current_password_session
+
+        key = secrets.token_urlsafe(48)
+        first, created_first = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key, return_app=True)
+        second, created_second = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key, return_app=True)
+        self.assertFalse(created_first or created_second)
+        user = SimpleNamespace(id=123, role="estudiante", email="synthetic@example.test",
+                               password_hash="synthetic-hash", is_active_user=True)
+        payload = {"uid": user.id, "gen": 1}
+        with first.test_request_context():
+            qr_token = qr._serializer().dumps(payload)
+            manual_code = qr._code(user, 1)
+            totp_secret = new_totp_secret()
+            encrypted = encrypt_secret(totp_secret)
+            reset_token = reset.generate_password_reset_token(user)
+            bind_authenticated_session(user)
+            cookie = first.session_interface.get_signing_serializer(first).dumps(dict(session))
+        with second.test_request_context():
+            self.assertEqual(qr._serializer().loads(qr_token), payload)
+            self.assertEqual(qr._code(user, 1), manual_code)
+            self.assertEqual(decrypt_secret(encrypted), totp_secret)
+            with patch.object(reset, "get_user_by_email", return_value=user):
+                resolved, error = reset.verify_password_reset_token(reset_token)
+                self.assertIs(resolved, user)
+                self.assertIsNone(error)
+            session.update(second.session_interface.get_signing_serializer(second).loads(cookie))
+            self.assertTrue(is_current_password_session(user))
+
+    def test_ut006_local_fallback_key_is_reused(self):
+        """Local development retains its existing private key and optional MFA."""
+        from pathlib import Path
+        with tempfile.TemporaryDirectory(prefix="unitrack-ut006-local-") as folder:
+            first, created_first = self._ut006_startup_configuration(
+                hosted=False, production=False, secret=None, directory=folder)
+            saved = Path(folder, ".unitrack-secret").read_bytes()
+            second, created_second = self._ut006_startup_configuration(
+                hosted=False, production=False, secret=None, directory=folder)
+            self.assertTrue(created_first and created_second)
+            self.assertEqual(first["SECRET_KEY"], second["SECRET_KEY"])
+            self.assertEqual(Path(folder, ".unitrack-secret").read_bytes(), saved)
+            self.assertFalse(second["ADMIN_MFA_REQUIRED"])
+            self.assertFalse(second["SESSION_COOKIE_SECURE"])
 
     def test_production_rejects_weak_session_secret(self):
         from app import create_app

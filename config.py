@@ -22,6 +22,19 @@ import os
 from datetime import timedelta
 
 
+def is_hosted_environment():
+    """Detect Render at startup, independently of UNITRACK_ENV."""
+    return bool(
+        os.environ.get("RENDER_SERVICE_ID") or
+        os.environ.get("RENDER_EXTERNAL_HOSTNAME") or
+        os.environ.get("RENDER", "").strip().lower() == "true"
+    )
+
+
+def is_production_environment():
+    return os.environ.get("UNITRACK_ENV", "").strip().lower() == "production"
+
+
 class Config:
     """
     Main configuration class for UniTrack.
@@ -31,11 +44,7 @@ class Config:
     """
 
     # Render's TLS termination is public even when UNITRACK_ENV was omitted.
-    IS_HOSTED = bool(
-        os.environ.get("RENDER_SERVICE_ID") or
-        os.environ.get("RENDER_EXTERNAL_HOSTNAME") or
-        os.environ.get("RENDER") == "true"
-    )
+    IS_HOSTED = is_hosted_environment()
 
     # Base project folder path.
     BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -72,24 +81,21 @@ class Config:
     # Hosted/production environments always require an authorized operator.
     ALLOW_LOCAL_SELF_ACCESS_SCANS = (
         not IS_HOSTED
-        and os.environ.get("UNITRACK_ENV", "").lower() != "production"
+        and not is_production_environment()
         and os.environ.get("UNITRACK_ALLOW_LOCAL_SELF_SCAN", "true").lower() == "true"
     )
-    ENFORCE_OPERATOR_SCANS = (os.environ.get("UNITRACK_ENV", "").lower() == "production" or IS_HOSTED)
+    ENFORCE_OPERATOR_SCANS = is_production_environment() or IS_HOSTED
 
-    # Enforce MFA on hosted services only when a persistent SECRET_KEY exists;
-    # otherwise setup secrets would become unusable after a container restart.
-    ADMIN_MFA_REQUIRED = os.environ.get(
-        "UNITRACK_REQUIRE_ADMIN_MFA",
-        "true" if (
-            os.environ.get("UNITRACK_ENV", "").lower() == "production"
-            or (IS_HOSTED and bool(os.environ.get("SECRET_KEY")))
-        ) else "false"
-    ).lower() == "true"
+    # MFA is mandatory on hosted and production services; an opt-in remains
+    # available for local classroom/development installations.
+    ADMIN_MFA_REQUIRED = (
+        IS_HOSTED or is_production_environment() or
+        os.environ.get("UNITRACK_REQUIRE_ADMIN_MFA", "false").lower() == "true"
+    )
 
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_COOKIE_SECURE = (os.environ.get("UNITRACK_ENV", "").lower() == "production" or IS_HOSTED)
+    SESSION_COOKIE_SECURE = is_production_environment() or IS_HOSTED
     REMEMBER_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_SAMESITE = "Lax"
     REMEMBER_COOKIE_SECURE = SESSION_COOKIE_SECURE
