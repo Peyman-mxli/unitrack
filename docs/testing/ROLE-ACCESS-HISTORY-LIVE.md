@@ -31,3 +31,24 @@ Synthetic accounts and temporary database:
 - For production acceptance, use authorized test accounts and avoid submitting real user codes or photos in GitHub/chat. The email-delivery defect #9 remains independent and needs its own acceptance test.
 
 Status: fix candidate and regression tests committed; CI and live verification pending. See [issue #11](https://github.com/Peyman-mxli/unitrack/issues/11).
+
+
+## Production follow-up: personal QR registration (December 1, 2026)
+
+After PR #12 deployed, I observed that the student's live timeline refreshed normally but continued to display zero movements. A read-only aggregate PostgreSQL query found one matching active-role account, zero visit rows, zero entries and zero exits. The user reported four camera attempts. Render application logs independently showed successful HTTP 200 POSTs to `/student/access-control` at 16:23:13, 16:23:59 and 16:24:08 UTC, plus successful read-only live-history requests. These are sanitized route/status observations; no IPs, QR values or user details are retained here. This establishes why a successful-looking QR scan did not create a movement: hosted student scanning intentionally performed verification only. PR #12 addressed the history presentation, not that registration behavior.
+
+### Corrective design
+I implemented personal QR registration for students, teachers, workers and registered visitors, while preserving the existing authorization model:
+- Members' own permanent signed QR/backup code alternates personal entry and exit. Teacher/worker scanning of other users continues through the existing authorized operator path. Students cannot self-report another account.
+- A registered visitor can scan the QR or backup code for their own linked, approved pass. A new entry requires a valid non-revoked pass; an already-open personal visit may close under the existing pass validity semantics. Unlinked visitors still require an operator.
+- New personal movements use `access_method=self_report`, stored separately from official gate visits within the existing AccessLog table. Visitor personal rows additionally use a server-generated pass marker in the existing notes field, scoped by both linked account and pass. This avoids changing the managed PostgreSQL schema. Official visitor movements remain in VisitorAccessLog.
+- Official open-visit lookups and campus presence counters explicitly exclude the new self-report stream. Personal and official status are shown separately. Administrator history includes both streams with visible source labels; personal timelines remain owner/pass scoped.
+- Camera uploads, manual code, CSRF checks, signed credentials, duplicate scan guards and transactional locking are retained. No past visits are fabricated or backfilled.
+
+### Regression and release status
+New synthetic route-level tests exercise:
+1. Hosted student camera entry, backup-code exit, rapid duplicate rejection, another user's QR rejection, and simultaneous official gate visits.
+2. Teacher and worker own QR entry/exit and continued authorized operation on another member's credential.
+3. Visitor own-pass entry/exit, unrelated-pass denial, separate gate visit, portal/pass history parity and revoked-pass entry rejection.
+
+The candidate remains unmerged until the exact revision passes CI and is reviewed. Production acceptance requires real authorized test sessions and independently confirmed stored movements. A real camera/browser test is separate from Flask route-level regression coverage. Issue #11 remains open.
