@@ -624,3 +624,27 @@ Synthetic database retained for inspection: unitrack_pg_photomigration_33b297831
 ```
 
 The reported aggregate confirms all nine synthetic PostgreSQL cases passed, including the late SQL rollback and stale-inventory checks. SQLite previously passed the same nine cases. Storage was mocked for both runs. Next: combine the verified migration primitive with real private Storage and a new isolated PostgreSQL database containing only generated records and JPEGs. Restore synthetic local references before deleting confirmed test objects; on uncertain failure preserve objects and inspect separately. No production database, recovery records or photographs are to be transferred during this rehearsal.
+
+### Combined live PostgreSQL and private Storage photograph migration — PASS
+
+I synchronized [52a6f73](https://github.com/Peyman-mxli/unitrack/commit/52a6f7328800cd42304dfd657e9b9a0a9a8e05a0) and ran the combined live rehearsal using the dedicated private Supabase bucket, local PostgreSQL and generated JPEGs.
+
+```text
+Bucket lookup: HTTP 200
+Bucket inventory: HTTP 200
+Bucket inventory: HTTP 200
+PASS: dedicated private empty bucket
+Synthetic database retained: unitrack_pg_livephoto_bc02d3efa563c300
+PASS: isolated PostgreSQL fixture with eight references
+PASS: all eight uploaded and verified before atomic reference commit
+PASS: eight committed cloud references resolve to exact original JPEG bytes
+PASS: all synthetic local references restored before cleanup
+Bucket inventory: HTTP 200
+Bucket inventory: HTTP 200
+PASS: eight confirmed synthetic objects removed; bucket empty
+Live PostgreSQL private photograph migration: PASS
+```
+
+This verifies the combined migration primitive with actual local PostgreSQL transactions and real cloud Storage, using a simplified synthetic schema rather than actual recovery records. All eight generated photographs were verified byte for byte; the original synthetic references were restored before deleting confirmed test objects. The API inventory confirmed an empty bucket. The final process exit code was not separately supplied. No actual photographs, recovered records or production services were changed.
+
+Next: independently confirm whole-bucket cleanup with the saved read-only UT-024 - Private Bucket Configuration Audit. After that, prepare and verify the dedicated cloud database schema, least-privilege access and isolated synthetic database migration before requesting explicit approval for a fresh production backup and actual data transfer. Retain all recovery files and synthetic databases. Do not deploy or merge the development branch prematurely.
