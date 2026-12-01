@@ -460,3 +460,22 @@ Live private Storage adapter rehearsal: PASS
 ```
 
 This confirms the real adapter upload, exact readback, deletion and test-prefix inventory, following the 12 passing offline tests. No actual photograph data was uploaded, and no Flask route was switched to cloud storage. The exit code was not separately supplied. The next engineering gate is opt-in application integration, preserving existing local paths and enforcing authentication/authorization before any download. Verify upload and replacement transaction compensation before enabling cloud writes; never delete a referenced object after an ambiguous commit. No Render configuration or production data was changed.
+
+### Cloud photograph route authorization — PASS
+
+I synchronized revision [c334124](https://github.com/Peyman-mxli/unitrack/commit/c33412456a30946ce1365718d609a1a99fd6b289) and ran the targeted integration test in a detached temporary worktree with synthetic SQLite data and an injected mock Storage transport.
+
+```text
+test_cloud_photo_reads_require_authorization_and_fail_closed (test_unitrack.UniTrackTests.test_cloud_photo_reads_require_authorization_and_fail_closed)
+All three real photo routes use an injected mock only after authorization. ... [2026-12-01 03:18:49,253] WARNING in cloud_photo_response: Private photograph retrieval failed
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 3.232s
+
+OK
+```
+
+The warning was expected from deliberate upstream failure injection. Assertions covered authenticated owner and administrator reads, linked visitor reads, anonymous and unrelated-user denials, pre-MFA administrator denial, invalid references, missing backend, sanitized upstream failures, exact JPEG bytes and private cache headers. This verifies the exercised Flask read routes using a mock, not real cloud-backed application requests. No live database or actual photographs were used.
+
+Next: opt-in writes through the shared photo service. Retain cloud objects after uncertain upload/commit outcomes rather than deleting an object that could still be referenced. Deferred orphan reconciliation must be reference-aware and independently authorized; the default local behavior remains unchanged.
