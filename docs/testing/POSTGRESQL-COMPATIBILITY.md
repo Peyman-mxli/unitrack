@@ -697,3 +697,18 @@ Success. No rows returned.
 ```
 
 The intended transaction creates NOLOGIN unitrack_owner and unitrack_runtime roles without administrative attributes or RLS bypass, gives postgres controlled SET membership in the owner role, creates the private unitrack schema, restricts schema access from PUBLIC and default API roles, grants runtime USAGE only, and revokes default PUBLIC function execution for the owner. The output reports successful execution; the full executed SQL and actual catalog state have not yet been independently verified. Next: inspect ownership, role attributes, memberships and effective schema permissions. No application tables, passwords or actual records are intended to be created during this step.
+
+### Private schema security verification — PASS
+
+I executed the read-only UT-028 - Private Schema Security Verification audit. The result independently confirms the schema owner is unitrack_owner and the following effective privileges:
+
+| Role | Login | Superuser | Create DB | Create roles | Replication | Bypass RLS | Schema USAGE | Schema CREATE |
+|---|---|---|---|---|---|---|---|---|
+| anon | false | false | false | false | false | false | false | false |
+| authenticated | false | false | false | false | false | false | false | false |
+| authenticator | true | false | false | false | false | false | false | false |
+| service_role | false | false | false | false | false | true | false | false |
+| unitrack_owner | false | false | false | false | false | false | true | true |
+| unitrack_runtime | false | false | false | false | false | false | true | false |
+
+The two dedicated roles and private schema exist with the intended direct/effective schema permissions. This does not by itself establish role membership isolation, future table grants, runtime DML permissions, RLS policy behavior or the actual login connection path. Next: audit role membership and effective database/schema creation privileges before granting access to application tables. Keep both new roles NOLOGIN pending credential provisioning. No production migration or real data transfer has occurred.
