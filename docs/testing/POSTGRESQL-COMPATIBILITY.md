@@ -384,3 +384,32 @@ I executed two read-only SQL snippets through the UniTrack SQL Editor:
 These results verify configuration, not actual end-to-end access denial or storage durability. UniTrack's Flask authentication remains authoritative; do not grant browser access through broad RLS policies. A privileged backend API credential bypasses RLS, so it must remain server-side, and the backend must authorize every photo operation. The next gate is a generated JPEG upload/download/access-denial/cleanup rehearsal using only synthetic bytes. The connected Supabase integration listed ProTrack MX only, so the UniTrack dashboard and local gated tests are used rather than targeting the unrelated project. No production Render configuration, application database, or existing recovery material was changed.
 
 References: [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [Storage schema](https://supabase.com/docs/guides/storage/schema/design), [API keys](https://supabase.com/docs/guides/getting-started/api-keys).
+
+### Synthetic private Storage API rehearsal — December 1, 2026
+
+I synchronized revision [a0dd39a](https://github.com/Peyman-mxli/unitrack/commit/a0dd39a0f1af9b57e3c96b9ae01e468d8f67a045) and ran `scripts/rehearse_supabase_storage.py` against the dedicated UniTrack project. I supplied the publishable and secret API keys privately through hidden local prompts. No real images or credentials were printed or committed.
+
+Actual supplied terminal output, excluding credential prompts:
+
+```text
+Privileged bucket lookup: HTTP 200
+Publishable key gateway probe: HTTP 200
+Synthetic prefix list: HTTP 200
+PASS: dedicated bucket and restrictions confirmed
+Synthetic upload: HTTP 200
+Authorized download: HTTP 200
+PASS: authorized upload and exact byte readback
+Public URL: HTTP 400
+Publishable-only download: HTTP 400
+No-key download: HTTP 400
+Publishable-only upload: HTTP 400
+PASS: public and anonymous requests rejected
+Synthetic cleanup: HTTP 200
+Synthetic prefix list: HTTP 200
+PASS: generated test objects removed and prefix empty
+Private Storage synthetic rehearsal
+```
+
+All four reported verification groups passed. The supplied output ends before the final PASS/REVIEW REQUIRED suffix, so I do not record an unobserved final exit status. The actual requests verify successful privileged storage access, exact synthetic byte readback, rejection of the four tested unprivileged requests, and removal of the generated test objects. HTTP 400 is the observed response for the denied requests; it is not a claim that all future access-control errors return that status.
+
+Next: confirm the final process exit status and rerun the saved read-only Private Bucket Configuration Audit to verify the full bucket is empty. Then implement a server-only storage adapter using the already exercised HTTPS operations, strict object-name validation, no redirects, bounded responses, safe error reporting, and opt-in configuration. Keep existing local photo paths and default behavior until the adapter and Flask authorization/transaction-compensation tests pass. Do not expose privileged keys in browser code, configure Render, transfer real photographs or migrate production data. No production cutover is authorized.
