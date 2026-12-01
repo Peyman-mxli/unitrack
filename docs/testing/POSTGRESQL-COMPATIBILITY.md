@@ -491,3 +491,25 @@ OK
 ```
 
 All eight named tests passed. The three reconciliation warnings were expected from deliberate upload/readback failure injection. The suite verifies default local behavior, opt-in JPEG re-encoding and byte readback, missing backend and invalid image rejection, no filesystem fallback, and conservative retention of cloud objects. It uses mocked storage and a temporary Flask context, not actual database commit/rollback. Next I will exercise the student upload and visitor replacement routes using synthetic records, including failure before commit and a simulated error after a successful commit. Cloud activation and real photograph transfer remain pending.
+
+### Cloud photograph transaction integration — PASS
+
+I synchronized revision [95cb5ce](https://github.com/Peyman-mxli/unitrack/commit/95cb5cee85eceb8d926043c1eaed4db2d41d642f) and ran the targeted `test_cloud_photo_upload_routes_preserve_objects_on_commit_errors` integration test in a detached temporary worktree with synthetic SQLite records and mocked cloud storage.
+
+```text
+Ran 1 test in 3.530s
+
+OK
+```
+
+All six subtest scenarios passed:
+
+| Transaction scenario | Student profile | Visitor portrait |
+|---|---|---|
+| Failure after flush but before commit | PASS | PASS |
+| Simulated error after successful commit | PASS | PASS |
+| Successful replacement | PASS | PASS |
+
+Four expected exceptions were logged by the student and visitor routes during deliberate failure injection: two synthetic failures before commit and two synthetic errors after commit. The test verified the persisted reference, exact photograph bytes through authorized read routes, private cache policy, and retention of all existing objects without cloud deletion. This demonstrates the exercised transaction behavior with real SQLite transactions and a mock Storage backend, not a live distributed transaction guarantee. No private terminal paths or credentials are reproduced here.
+
+Next: run the full SQLite and PostgreSQL regression suites on disposable test environments, including both new cloud-photo integration tests. The 12 offline transport tests and eight offline write-service tests have already passed. Cloud runtime configuration, live application-level synthetic verification, orphan reconciliation, fresh backup, cloud migration and explicit production cutover remain pending. No actual records or photographs were transferred and Render was not modified.
