@@ -773,3 +773,17 @@ Next: independently inspect the post-rollback state, including role memberships,
 I ran UT-028 - Post-Rollback Security Audit. The result confirmed zero remaining relations and functions, owner and runtime NOLOGIN, no runtime membership in the owner, no runtime schema CREATE and no schema USAGE for anon, authenticated or service_role. The column temporary_membership_remaining was true, contrary to the earlier predicted false.
 
 The audit's membership test was too broad: it tests existence of any direct membership row from postgres to unitrack_runtime, without distinguishing ADMIN, SET, INHERIT or grantor. PostgreSQL 17 automatically gives a non-superuser CREATEROLE creator administrative membership in the newly created role (ADMIN true, SET false, INHERIT false by default). See https://www.postgresql.org/docs/17/role-attributes.html. Therefore the observed row is consistent with the original role creation, not necessarily a surviving temporary SET grant. This is a hypothesis pending inspection. Do not revoke the creator's administrative membership blindly; it may be needed to manage runtime credentials. Inspect pg_auth_members grantor and membership options and pg_has_role effective SET/USAGE before any modification. The actual runtime login remains disabled; no production data migration has occurred.
+
+### Detailed role membership investigation — PASS
+
+I executed UT-028 - Detailed Role Membership Investigation. The supplied rows were:
+
+| Granted role | Member | Grantor | ADMIN | SET | INHERIT | Effective SET | Effective USAGE |
+|---|---|---|---|---|---|---|---|
+| unitrack_owner | postgres | postgres | false | true | false | true | false |
+| unitrack_owner | postgres | supabase_admin | true | false | false | true | false |
+| unitrack_runtime | postgres | supabase_admin | true | false | false | false | false |
+
+The only direct runtime membership is the legitimate creator administration grant, with neither SET nor INHERIT. The temporary SET grant did not survive the rollback. No revoke is necessary. The previous membership existence check incorrectly treated creator administration as leftover temporary access. The observed owner grants match the intended controlled ownership path.
+
+The hosted Render administrator login problem remains a primary migration goal. Recovery of existing local password hashes and MFA data must be verified in the persistent database before cutover; the current hosted account state is not established. To reduce manual dashboard work, prefer a consolidated local Python runner using a privately entered PostgreSQL connection credential and verified TLS, with explicit preflight checks and no secrets in Git or chat. Keep the UniTrack and ProTrack MX projects isolated. The connected Supabase project inventory was rechecked and exposes only ProTrack MX, so it cannot presently operate directly on UniTrack. No cloud database login was enabled, no production changes were made, and no data was transferred by this investigation.
