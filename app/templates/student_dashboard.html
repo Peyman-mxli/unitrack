@@ -40,7 +40,7 @@
 
             <div style="margin-top:18px; display:flex; gap:12px; flex-wrap:wrap;">
                 <a
-                    href="/student/access-control/scanner"
+                    href="{{ url_for('student_views.access_control_page') }}" data-dashboard-access-shortcut
                     style="
                         display:inline-flex;
                         align-items:center;
@@ -56,29 +56,10 @@
                         box-shadow:0 10px 24px rgba(124,58,237,0.24);
                     "
                 >
-                    {{ t("open_access_scanner") }}
+                    {{ t("access_control") }}
                 </a>
 
-                <a
-                    href="/student/access-control"
-                    style="
-                        display:inline-flex;
-                        align-items:center;
-                        justify-content:center;
-                        min-height:46px;
-                        padding:0 18px;
-                        border-radius:12px;
-                        text-decoration:none;
-                        font-weight:800;
-                        font-size:14px;
-                        background:#ffffff;
-                        color:#4c1d95;
-                        border:1px solid #ddd;
-                        box-shadow:none;
-                    "
-                >
-                    {{ t("view_attendance_history") }}
-                </a>
+
             </div>
         </div>
 

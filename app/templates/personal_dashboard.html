@@ -294,7 +294,7 @@
             </div>
 
             <div class="hero-actions">
-                <a href="{{ url_for('personal_views.access_control_scanner') }}" class="primary-action">{{ "Abrir Escáner de Acceso" if is_spanish else "Open Access Scanner" }}</a>
+                <a href="{{ url_for('personal_views.access_control_page') }}" class="primary-action" data-dashboard-access-shortcut>{{ "Control de Acceso" if is_spanish else "Access Control" }}</a>
                 <a href="{{ url_for('personal_views.configuration_page') }}" class="secondary-action">{{ "Ver Configuración" if is_spanish else "View Configuration" }}</a>
             </div>
         </div>
