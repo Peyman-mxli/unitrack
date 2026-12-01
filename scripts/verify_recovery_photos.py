@@ -31,6 +31,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True)
     parser.add_argument("--recovery", type=Path, required=True)
+    parser.add_argument("--expected-rows", type=int, default=144,
+                        help="Verified record count of the selected recovery snapshot")
     args = parser.parse_args()
     stage = "environment"
     app = db = None
@@ -111,7 +113,7 @@ def main():
                     == (clone, USER), "Wrong application database")
             require(len(db.metadata.tables) == 30 and
                     sum(db.session.execute(db.select(db.func.count()).select_from(t)).scalar_one()
-                        for t in db.metadata.sorted_tables) == 144, "Unexpected recovery inventory")
+                        for t in db.metadata.sorted_tables) == args.expected_rows and args.expected_rows > 0, "Unexpected recovery inventory")
             users = db.session.execute(db.select(User)).scalars().all()
             require(len(users) == 6, "Unexpected user count")
             accounts = {u.id: (u.role, bool(u.is_active_user), bool(u.must_change_password),
