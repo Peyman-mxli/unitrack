@@ -241,6 +241,70 @@ def review_visitor_request(request_id, admin, approve, start=None, end=None):
         raise
 
 
+
+
+def _visitor_report_marker(pass_id):
+    return f"Visitor pass #{int(pass_id)}: unverified self-report"
+
+
+def record_visitor_self_scan(user, pass_id, submitted):
+    """Record an owned pass's personal claim, never its gate-verified visit."""
+    from sqlalchemy import update
+    from app.models.access_log_model import AccessLog
+    if user.role != "visitante" or not user.is_active_user:
+        raise ValueError("Active registered visitor required.")
+    received_at = campus_now()
+    try:
+        item = resolve_visitor_pass(submitted)
+        if item.id != pass_id or item.linked_user_id != user.id:
+            raise ValueError("Este pase no pertenece a tu cuenta.")
+        locked = db.session.execute(update(VisitorPass).where(
+            VisitorPass.id == item.id, VisitorPass.linked_user_id == user.id
+        ).values(nonce=VisitorPass.nonce).execution_options(synchronize_session=False))
+        if locked.rowcount != 1:
+            raise ValueError("Visitor permission is unavailable.")
+        db.session.refresh(item)
+        item = resolve_visitor_pass(submitted)
+        if item.id != pass_id or item.linked_user_id != user.id:
+            raise ValueError("Este pase no pertenece a tu cuenta.")
+        active = db.session.execute(update(User).where(
+            User.id == user.id, User.role == "visitante", User.is_active_user.is_(True)
+        ).values(updated_at=User.updated_at).execution_options(synchronize_session=False))
+        if active.rowcount != 1:
+            raise ValueError("Visitor account is inactive.")
+        marker = _visitor_report_marker(item.id)
+        rows = db.session.execute(db.select(AccessLog).where(
+            AccessLog.student_id == user.id, AccessLog.access_method == "self_report",
+            AccessLog.notes == marker
+        ).order_by(AccessLog.id.desc()).execution_options(populate_existing=True)).scalars().all()
+        opened = next((row for row in rows if row.check_out_time is None), None)
+        latest = rows[0] if rows else None
+        previous = opened.check_in_time if opened else latest.check_out_time if latest else None
+        if previous and (received_at - previous).total_seconds() < 2:
+            raise ValueError("Movimiento ya registrado. Espera antes de escanear de nuevo.")
+        now = campus_now()
+        if opened:
+            changed = db.session.execute(update(AccessLog).where(
+                AccessLog.id == opened.id, AccessLog.check_out_time.is_(None),
+                AccessLog.access_method == "self_report", AccessLog.notes == marker
+            ).values(check_out_time=now, access_status="checked_out", updated_at=now))
+            if changed.rowcount != 1:
+                raise ValueError("This personal entry has already been closed.")
+            action = "check_out"
+        else:
+            if item.revoked_at is not None or not item.starts_at <= now < item.expires_at:
+                raise ValueError("El pase no está vigente para una nueva entrada.")
+            db.session.add(AccessLog(student_id=user.id, access_date=now.date(),
+                check_in_time=now, access_status="checked_in",
+                access_method="self_report", notes=marker))
+            action = "check_in"
+        db.session.commit()
+        return action
+    except Exception:
+        db.session.rollback()
+        raise
+
+
 def build_visitor_access_snapshot(passes, selected_date=None):
     """Read-only history for passes already authorized by the calling route.
 
@@ -293,6 +357,49 @@ def build_visitor_access_snapshot(passes, selected_date=None):
                 "status": "checked_in" if action == "check_in" else "checked_out",
                 "_timestamp": timestamp,
             })
+    # Visitor personal reports are scoped to both the server-owned pass
+    # and its linked account. They never enter VisitorAccessLog.
+    from app.models.access_log_model import AccessLog
+    reports = []
+    for item in allowed.values():
+        if item.linked_user_id is None:
+            continue
+        rows = db.session.execute(db.select(AccessLog).where(
+            AccessLog.student_id == item.linked_user_id,
+            AccessLog.access_method == "self_report",
+            AccessLog.notes == _visitor_report_marker(item.id)
+        )).scalars().all()
+        reports.extend(rows)
+        entries, exits = totals[item.id]
+        entries += len(rows)
+        exits += sum(row.check_out_time is not None for row in rows)
+        # Keep per-pass counters consistent across both streams.
+        for event in events:
+            if event["user_id_code"] == f"Pase #{item.id}":
+                event["user_check_ins"], event["user_check_outs"] = entries, exits
+        for row in rows:
+            for action, stamp in (("check_in", row.check_in_time), ("check_out", row.check_out_time)):
+                if stamp is None or (selected_date is not None and stamp.date() != selected_date):
+                    continue
+                events.append({
+                    "name": item.full_name, "user_id_code": f"Pase #{item.id}",
+                    "role": "visitante", "access_method": "self_report", "access_log_id": row.id,
+                    "user_check_ins": entries, "user_check_outs": exits, "action": action,
+                    "date": format_date_for_display(stamp.date()), "time": format_time_for_display(stamp),
+                    "duration": "--" if action == "check_in" else calculate_hours_text(row.check_in_time, row.check_out_time),
+                    "status": "checked_in" if action == "check_in" else "checked_out", "_timestamp": stamp,
+                })
+    reports.sort(key=lambda row: (row.check_in_time, row.id), reverse=True)
+    report_open = next((row for row in reports if row.check_out_time is None), None)
+    report_latest = report_open or (reports[0] if reports else None)
+    report_status = {
+        "status": "checked_in" if report_open else "checked_out",
+        "is_inside": bool(report_open), "has_records": report_latest is not None,
+        "date": format_date_for_display(report_latest.access_date) if report_latest else "--",
+        "last_check_in": format_time_for_display(report_latest.check_in_time) if report_latest else "--",
+        "last_check_out": format_time_for_display(report_latest.check_out_time) if report_latest else "--",
+        "hours_today": calculate_hours_text(report_latest.check_in_time, report_latest.check_out_time) if report_latest else "--",
+    }
     events.sort(key=lambda event: (event["_timestamp"], event["access_log_id"],
                                   event["action"] == "check_out"), reverse=True)
     for event in events:
@@ -319,6 +426,7 @@ def build_visitor_access_snapshot(passes, selected_date=None):
             "hours_today": record.get("hours", "--"),
         },
         "records": records,
+        "self_report_status": report_status,
         "events": events,
         "event_counts": count_personal_access_events(events),
     }
