@@ -120,3 +120,21 @@ The result supports application compatibility with the tested local PostgreSQL 1
 ## Next migration gate — pending
 
 Before copying any real university data, validate the saved SQLite snapshot against the current models, review foreign-key warnings, verify recovery files and referenced photographs, and obtain a consistent fresh backup before cutover. Rehearse the transfer with synthetic data first, including explicit primary keys, foreign keys, timestamp/boolean types, transaction rollback and sequence advancement. Resolve the source-of-truth decision for separate hosted records and the mismatch between local and hosted cryptographic keys before approving production cutover. No real migration, key rotation, Supabase schema change, or Render deployment is authorized by these test results.
+
+## Verified SQLite recovery schema audit — December 1, 2026
+
+I synchronized revision `0b98e9f` and ran the existing database-health utility against the saved recovery snapshot using `--schema --strict`. The actual supplied output confirmed:
+
+```text
+SQLite integrity: OK
+Schema audit: 30 existing tables; 30 model tables.
+Schema check passed: all expected tables and columns exist.
+```
+
+No foreign-key warning appeared in the supplied output. This audit compares model tables and expected columns, not all PostgreSQL constraints or all recovery file bytes. The utility reports selected table counts rather than the full inventory. No data was changed.
+
+### Next gate: byte-level recovery verification (pending)
+
+`scripts/verify_recovery_backup.py` compares the recovery SQLite snapshot with its original backup, the private signing-key copy with the original local key, and all private photo files by relative path and SHA-256 digest. It checks SQLite integrity and foreign-key violations and audits user and visitor photo references without printing filenames, hashes, secret values or user records. Legacy photos are flagged for separate recovery, not silently copied. The checks are read-only; the runner never initializes Flask or connects to a network database.
+
+The comparison is against the saved snapshot, not the current live SQLite file, which may have changed since administrator login. A passing result does not establish online Render record availability, cloud storage durability or key compatibility. The next engineering stage is a synthetic migration rehearsal before transferring any real data.
