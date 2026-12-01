@@ -533,6 +533,7 @@ def _visitor_history_context(passes, page_url, live_url):
     snapshot = build_visitor_access_snapshot(passes, selected)
     return dict(
         current_access_status=snapshot["status"],
+        self_report_status=snapshot["self_report_status"],
         latest_record=snapshot["records"][0] if snapshot["records"] else {},
         access_events=snapshot["events"],
         access_event_counts=snapshot["event_counts"],
@@ -623,7 +624,7 @@ def visitor_approval(request_id):
     return redirect(url_for("credential.manage"))
 
 
-@credential_bp.route("/visitor-pass/<int:pass_id>")
+@credential_bp.route("/visitor-pass/<int:pass_id>", methods=["GET", "POST"])
 @login_required
 def visitor_pass(pass_id):
     item = db.session.get(VisitorPass, pass_id)
@@ -631,6 +632,24 @@ def visitor_pass(pass_id):
         abort(404)
     if not _can_view_visitor_pass(item):
         abort(403)
+    if request.method == "POST":
+        if current_user.role != "visitante" or item.linked_user_id != current_user.id:
+            abort(403)
+        from app.services.visitor_access_service import record_visitor_self_scan
+        try:
+            action = record_visitor_self_scan(current_user, pass_id,
+                (request.form.get("pass_code") or request.form.get("qr_text") or "").strip())
+            flash("Entrada registrada como autoregistro; no verificada en la puerta."
+                  if action == "check_in" else
+                  "Salida registrada como autoregistro; no verificada en la puerta.", "success")
+        except ValueError as exc:
+            flash(str(exc), "error")
+        except Exception:
+            db.session.rollback()
+            from flask import current_app
+            current_app.logger.error("Visitor self-report could not be recorded")
+            flash("No se pudo registrar el movimiento personal.", "error")
+        return redirect(url_for("credential.visitor_pass", pass_id=pass_id), code=303)
     from app.routes.student_views import generate_qr_image_data_uri
     token = visitor_token(item)
     qr_image = generate_qr_image_data_uri(token)

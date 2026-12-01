@@ -906,6 +906,31 @@ def _build_scan_success_response(user, action, log_object, *, self_service=False
     return response_data
 
 
+def process_member_operator_scan(qr_text):
+    """Own permanent QR is personal; scanning others retains operator policy."""
+    from app.services.permanent_credential_service import is_permanent_credential, resolve_permanent_credential
+    from app.services.access_log_service import record_member_self_scan
+    if current_user.role in {"docente", "personal"} and current_app.config.get("ENFORCE_OPERATOR_SCANS", False):
+        try:
+            if is_permanent_credential(qr_text):
+                owner, _ = resolve_permanent_credential(qr_text)
+                if owner.id == current_user.id:
+                    action, log = record_member_self_scan(current_user, qr_text)
+                    result = _build_scan_success_response(current_user, action, log, self_service=True)
+                    result["message"] = ("Entrada registrada como autoregistro; no verificada en la puerta."
+                                         if action == "check_in" else
+                                         "Salida registrada como autoregistro; no verificada en la puerta.")
+                    return result, 200
+        except ValueError as exc:
+            db.session.rollback()
+            return {"success": False, "message": str(exc)}, 403
+        except Exception:
+            db.session.rollback()
+            current_app.logger.error("Member scan could not be recorded")
+            return {"success": False, "message": "No se pudo registrar el movimiento."}, 500
+    return process_access_scan_qr_text(qr_text)
+
+
 def process_access_scan_qr_text(qr_text, *, allow_student_self_scan=False):
     """
     Central scan processor used by:
@@ -1227,13 +1252,15 @@ def access_control_page():
     """
     Student QR and camera page. In local demo mode, signed-in students can
     record their own scans as clearly labelled self-reported access events.
-    Production requires an operator and never trusts student self-scanning.
+    Hosted student self-reports are recorded separately from official gate visits.
+    Only authorized operators can write official campus-presence records.
     """
 
     _sync_student_language_from_session()
     student_name = _student_full_name(current_user)
 
     self_scan_enabled = bool(current_app.config.get("ALLOW_LOCAL_SELF_ACCESS_SCANS", False))
+    self_report_enabled = bool(current_app.config.get("ENFORCE_OPERATOR_SCANS", False))
     scan_result = None
     if request.method == "POST":
         from app.services.scan_token_service import resolve_scan_token
@@ -1255,6 +1282,24 @@ def access_control_page():
                 "check_out_time": data.get("check_out_time", ""),
                 "self_reported": bool(data.get("success")),
             }
+        elif self_report_enabled and is_permanent_credential(submitted):
+            from app.services.access_log_service import record_member_self_scan
+            try:
+                action, log = record_member_self_scan(current_user, submitted)
+                scan_result = {
+                    "success": True, "action": action, "self_reported": True,
+                    "message": ("Entrada registrada como autoregistro; no verificada en la puerta."
+                                if action == "check_in" else
+                                "Salida registrada como autoregistro; no verificada en la puerta."),
+                    "check_in_time": log.check_in_time.isoformat(),
+                    "check_out_time": log.check_out_time.isoformat() if log.check_out_time else "",
+                }
+            except ValueError as exc:
+                scan_result = {"success": False, "message": str(exc)}
+            except Exception:
+                db.session.rollback()
+                current_app.logger.error("Student self-report could not be recorded")
+                scan_result = {"success": False, "message": "No se pudo registrar el movimiento personal."}
         else:
             try:
                 scanned_user, _scanned_credential = (
@@ -1304,7 +1349,7 @@ def access_control_page():
         record["row"] = index
 
     from app.services.access_log_service import (
-        build_personal_access_events, count_personal_access_events
+        build_personal_access_events, count_personal_access_events, get_member_self_report_status
     )
     access_events = build_personal_access_events(current_user, selected_date=parsed_date)
     access_event_counts = count_personal_access_events(access_events)
@@ -1324,6 +1369,8 @@ def access_control_page():
         student_name=student_name,
         scan_result=scan_result,
         self_scan_enabled=self_scan_enabled,
+        self_report_enabled=self_report_enabled,
+        self_report_status=get_member_self_report_status(current_user.id),
         active_page="access_control",
         demo_records=filtered_records,
         access_events=access_events,

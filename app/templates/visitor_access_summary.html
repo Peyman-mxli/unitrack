@@ -11,7 +11,7 @@
 @media print{.visitor-access-summary,.access-events-card{display:none}}
 </style>
 <section class="summary-card visitor-access-summary">
-  <h2>{{ "Mi estado de acceso" if current_language == "es" else "My campus access status" }}</h2>
+  <h2>{{ "Presencia oficial registrada en puerta" if current_language == "es" else "Official gate-verified presence" }}</h2>
   <div class="summary-status-wrap" aria-live="polite">
     <span class="status-badge {{ 'status-green' if current_access_status.is_inside else 'status-red' }}">{{ ("Dentro del campus" if current_access_status.is_inside else "Fuera del campus") if current_language == "es" else ("Inside campus" if current_access_status.is_inside else "Outside campus") }}</span>
   </div>
@@ -21,3 +21,15 @@
     {% endfor %}
   </div>
 </section>
+
+{% if self_report_status is defined %}
+<section class="visitor-access-summary">
+<h2>{{ "Mi autoregistro de acceso" if current_language == "es" else "My self-reported access" }}</h2>
+<p>{{ "No verifica presencia física." if current_language == "es" else "Does not verify physical presence." }}</p>
+<span data-self-report-status class="status-badge {{ 'status-green' if self_report_status.is_inside else 'status-red' }}">{{ ("Dentro (autoregistro)" if current_language == "es" else "Inside (self-reported)") if self_report_status.is_inside else ("Fuera (autoregistro)" if current_language == "es" else "Outside (self-reported)") if self_report_status.has_records else ("Sin autoregistros" if current_language == "es" else "No self-reports") }}</span>
+<div class="summary-grid">
+{% for label, key, field in [("Última fecha" if current_language == "es" else "Latest date","date","date"), ("Entrada" if current_language == "es" else "Entry","in","last_check_in"), ("Salida" if current_language == "es" else "Exit","out","last_check_out"), ("Duración" if current_language == "es" else "Duration","hours","hours_today")] %}
+<div class="summary-mini"><div class="summary-mini-label">{{ label }}</div><div class="summary-mini-value" data-self-report-{{ key }}>{{ self_report_status[field] }}</div></div>
+{% endfor %}
+</div></section>
+{% endif %}

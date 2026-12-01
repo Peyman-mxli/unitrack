@@ -22,8 +22,8 @@
       ? { estudiante: "Estudiante", docente: "Docente", personal: "Trabajador", administrativo: "Administrador", visitante: "Visitante" }
       : { estudiante: "Student", docente: "Teacher", personal: "Worker", administrativo: "Administrator", visitante: "Visitor" };
     const sources = spanish
-      ? { visitor: "Pase de visitante", self_service: "Autoregistro local", manual: "Código", qr: "QR" }
-      : { visitor: "Visitor pass", self_service: "Local self-report", manual: "Manual code", qr: "QR" };
+      ? { visitor: "Pase de visitante", self_report: "Autoregistro no verificado", self_service: "Autoregistro local", manual: "Código", qr: "QR" }
+      : { visitor: "Visitor pass", self_report: "Unverified self-report", self_service: "Local self-report", manual: "Manual code", qr: "QR" };
     const tbody = history.querySelector("[data-access-event-rows]");
     const tableWrap = history.querySelector("[data-access-table-wrap]");
     const empty = history.querySelector("[data-access-empty]");
@@ -65,6 +65,21 @@
       const pairs = Array.isArray(payload.records) ? payload.records : [];
       const latest = pairs[0] || {};
       setStatus(status.status === "checked_in");
+      const report = payload.self_report_status;
+      const reportBadge = document.querySelector("[data-self-report-status]");
+      if (report && reportBadge) {
+        const inside = report.status === "checked_in";
+        reportBadge.classList.toggle("status-green", inside);
+        reportBadge.classList.toggle("status-red", !inside);
+        reportBadge.textContent = inside ? (spanish ? "Dentro (autoregistro)" : "Inside (self-reported)")
+          : report.has_records ? (spanish ? "Fuera (autoregistro)" : "Outside (self-reported)")
+          : (spanish ? "Sin autoregistros" : "No self-reports");
+        for (const [key, value] of Object.entries({date:report.date, in:report.last_check_in,
+          out:report.last_check_out, hours:report.hours_today})) {
+          const node = document.querySelector(`[data-self-report-${key}]`);
+          if (node) node.textContent = value || "--";
+        }
+      }
 
       [latest.date, latest.check_in, latest.check_out, latest.hours].forEach((value, index) => {
         if (summaryValues[index]) summaryValues[index].textContent = value || "--";
@@ -120,7 +135,12 @@
         appendTag(row, event.action === "check_in" ? entryLabel : exitLabel, event.action === "check_in");
         appendCell(row, sources[event.access_method] || event.access_method);
         appendCell(row, event.duration);
-        appendTag(row, event.status === "checked_in" ? insideLabel : outsideLabel, event.status === "checked_in");
+        const isIn = event.status === "checked_in";
+        const eventStatus = event.access_method === "self_report"
+          ? (isIn ? (spanish ? "Dentro (autoregistro)" : "Inside (self-reported)")
+            : (spanish ? "Fuera (autoregistro)" : "Outside (self-reported)"))
+          : (isIn ? insideLabel : outsideLabel);
+        appendTag(row, eventStatus, isIn);
         appendCell(row, `${event.user_check_ins} / ${event.user_check_outs}`);
         fragment.appendChild(row);
       });

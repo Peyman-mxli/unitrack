@@ -14,6 +14,9 @@ from app.models.access_log_model import AccessLog
 from app.models.user_model import User
 
 
+SELF_REPORT_METHOD = "self_report"
+
+
 ALLOWED_ACCESS_ROLES = {"estudiante", "personal", "administrativo", "docente", "professor"}
 
 
@@ -142,11 +145,13 @@ def lock_member_access(user_id):
     return db.session.get(User, user_id, populate_existing=True)
 
 
-def get_open_access_log_for_user(user_id):
+def get_open_access_log_for_user(user_id, *, self_report=False):
     query = (
         db.select(AccessLog)
         .filter(
             AccessLog.student_id == user_id,
+            (AccessLog.access_method == SELF_REPORT_METHOD if self_report
+             else AccessLog.access_method != SELF_REPORT_METHOD),
             AccessLog.check_out_time.is_(None),
             AccessLog.access_status == "checked_in"
         )
@@ -163,11 +168,13 @@ def get_open_access_log_for_personal(personal_id):
     return get_open_access_log_for_user(personal_id)
 
 
-def get_latest_access_log_for_user(user_id):
+def get_latest_access_log_for_user(user_id, *, self_report=False):
     query = (
         db.select(AccessLog)
-        .filter(AccessLog.student_id == user_id)
-        .order_by(AccessLog.check_in_time.desc())
+        .filter(AccessLog.student_id == user_id,
+                AccessLog.access_method == SELF_REPORT_METHOD if self_report
+                else AccessLog.access_method != SELF_REPORT_METHOD)
+        .order_by(AccessLog.check_in_time.desc(), AccessLog.id.desc())
     )
     return db.session.execute(query.execution_options(populate_existing=True)).scalars().first()
 
@@ -207,7 +214,7 @@ def create_check_in(student_id=None, personal_id=None, access_method="qr", notes
         raise ValueError("User id is required")
     try:
         lock_member_access(user_id)
-        if get_open_access_log_for_user(user_id):
+        if get_open_access_log_for_user(user_id, self_report=access_method == SELF_REPORT_METHOD):
             raise ValueError("User already has an active check-in")
         now = get_current_system_datetime()
         new_log = AccessLog(
@@ -226,14 +233,14 @@ def create_check_in(student_id=None, personal_id=None, access_method="qr", notes
         raise
 
 
-def create_check_out(student_id=None, personal_id=None, notes=None, commit=True):
+def create_check_out(student_id=None, personal_id=None, notes=None, commit=True, *, self_report=False):
     from sqlalchemy import update
     user_id = student_id if student_id is not None else personal_id
     if user_id is None:
         raise ValueError("User id is required")
     try:
         lock_member_access(user_id)
-        open_log = get_open_access_log_for_user(user_id)
+        open_log = get_open_access_log_for_user(user_id, self_report=self_report)
         if not open_log:
             raise ValueError("User does not have an active check-in")
         now = get_current_system_datetime()
@@ -425,8 +432,10 @@ def build_access_display_name(user):
     return "User"
 
 
-def get_user_access_logs(user_id, access_date=None):
+def get_user_access_logs(user_id, access_date=None, *, include_self_reports=False):
     query = db.select(AccessLog).filter(AccessLog.student_id == user_id)
+    if not include_self_reports:
+        query = query.filter(AccessLog.access_method != SELF_REPORT_METHOD)
 
     if access_date:
         query = query.filter(AccessLog.access_date == access_date)
@@ -445,7 +454,7 @@ def build_personal_access_events(user, selected_date=None):
     The optional date filters EACH action's timestamp (including an exit
     occurring after midnight), not only the entry date.
     """
-    logs = get_user_access_logs(user.id)
+    logs = get_user_access_logs(user.id, include_self_reports=True)
     events = []
     entries = sum(bool(log.check_in_time) for log in logs)
     exits = sum(bool(log.check_out_time) for log in logs)
@@ -564,9 +573,9 @@ def get_student_access_quick_stats(student_id):
     return get_user_access_quick_stats(student_id)
 
 
-def get_user_current_access_status(user_id):
-    open_log = get_open_access_log_for_user(user_id)
-    latest_log = get_latest_access_log_for_user(user_id)
+def get_user_current_access_status(user_id, *, self_report=False):
+    open_log = get_open_access_log_for_user(user_id, self_report=self_report)
+    latest_log = get_latest_access_log_for_user(user_id, self_report=self_report)
 
     if open_log:
         check_in_display = format_time_for_display(open_log.check_in_time)
@@ -632,7 +641,8 @@ def get_all_active_access_logs():
         db.select(AccessLog)
         .filter(
             AccessLog.check_out_time.is_(None),
-            AccessLog.access_status == "checked_in"
+            AccessLog.access_status == "checked_in",
+            AccessLog.access_method != SELF_REPORT_METHOD,
         )
         .order_by(AccessLog.check_in_time.desc())
     )
@@ -677,7 +687,7 @@ def get_today_access_logs(access_date=None):
 
     query = (
         db.select(AccessLog)
-        .filter(AccessLog.access_date == today)
+        .filter(AccessLog.access_date == today, AccessLog.access_method != SELF_REPORT_METHOD)
         .order_by(AccessLog.check_in_time.desc())
     )
 
@@ -793,3 +803,47 @@ def get_global_access_stats():
             stats["today_check_outs"] += 1
 
     return stats
+
+def get_member_self_report_status(user_id):
+    """Separate, explicitly unverified personal status; never gate presence."""
+    status = get_user_current_access_status(user_id, self_report=True)
+    latest = get_latest_access_log_for_user(user_id, self_report=True)
+    status["has_records"] = latest is not None
+    status["date"] = format_date_for_display(latest.access_date) if latest else "--"
+    return status
+
+
+def record_member_self_scan(user, submitted):
+    """Alternate only the signed-in member's own unverified movement stream.
+
+    Reuses the existing table, but self-report rows cannot open/close official
+    visits and never contribute to verified campus presence counters.
+    """
+    from app.services.permanent_credential_service import resolve_permanent_credential
+    if user.role not in {"estudiante", "docente", "personal"} or not user.is_active_user:
+        raise ValueError("Active member account required.")
+    received_at = get_current_system_datetime()
+    try:
+        owner, credential = resolve_permanent_credential(submitted)
+        if owner.id != user.id:
+            raise ValueError("Este código pertenece a otra cuenta.")
+        lock_member_access(user.id)
+        db.session.expire(credential)
+        owner, _ = resolve_permanent_credential(submitted)
+        if owner.id != user.id:
+            raise ValueError("Este código pertenece a otra cuenta.")
+        opened = get_open_access_log_for_user(user.id, self_report=True)
+        latest = get_latest_access_log_for_user(user.id, self_report=True)
+        previous = opened.check_in_time if opened else latest.check_out_time if latest else None
+        if previous and (received_at - previous).total_seconds() < 2:
+            raise ValueError("Movimiento ya registrado. Espera antes de escanear de nuevo.")
+        if opened:
+            log = create_check_out(student_id=user.id, self_report=True,
+                                   notes="Member self-reported checkout; not gate verified")
+            return "check_out", log
+        log = create_check_in(student_id=user.id, access_method=SELF_REPORT_METHOD,
+                              notes="Member self-reported check-in; not gate verified")
+        return "check_in", log
+    except Exception:
+        db.session.rollback()
+        raise
