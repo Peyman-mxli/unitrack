@@ -673,3 +673,17 @@ I ran the read-only saved snippet UT-028 - PostgreSQL Baseline Security Audit in
 | Public schema owner | pg_database_owner |
 
 The reported PostgreSQL version matches the local test engine. This confirms that the public schema has no ordinary tables reported by pg_tables, and that the intended UniTrack schema and roles do not yet exist. It does not establish that all other schemas or object types are empty, nor does it prove least-privilege access. Next: read-only effective privilege and role-attribute audit of the existing administrative and API roles, before creating any application schema or database role. No database changes or real data migration have been made.
+
+### Existing database role privilege audit — verified
+
+I ran the read-only UT-028 - Database Role Privilege Audit. The supplied results were:
+
+| Role | Login | Superuser | Create DB | Create roles | Bypass RLS | Public USAGE | Public CREATE |
+|---|---|---|---|---|---|---|---|
+| anon | false | false | false | false | false | true | false |
+| authenticated | false | false | false | false | false | true | false |
+| authenticator | true | false | false | false | false | true | false |
+| postgres | true | false | true | true | true | true | true |
+| service_role | false | false | false | false | true | true | false |
+
+The administrative postgres role and API service_role bypass RLS; neither is an appropriate least-privilege Flask database login. Public schema USAGE alone does not establish any table-level access. I will preserve the existing managed roles and create a separate unitrack schema owned by unitrack_owner (NOLOGIN), with unitrack_runtime initially NOLOGIN and limited to schema USAGE. No login password, application table, or runtime DML grant is required for this initial step. Explicit SET membership for postgres allows controlled ownership operations without automatic inheritance (PostgreSQL 17 role membership semantics). The private schema must not be added to Data API exposure. Verify effective grants and role attributes after creation before proceeding. These planned changes have not yet been executed.
