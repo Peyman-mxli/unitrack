@@ -357,3 +357,11 @@ I attempted to sign in to the live Render service with the administrator account
 Read-only Render event inspection showed two successful deployments ending on December 1 at 04:54:00 and 04:54:51 UTC (November 30 at 20:54 local Pacific time). The currently deployed administrator seed service returns without creating an administrator if the account is absent and UNITRACK_INITIAL_ADMIN_PASSWORD is unset. That variable is not listed in the supplied Render environment inventory. An empty ephemeral SQLite installation with no administrator seed is therefore a plausible explanation, not a proven diagnosis. Neither the actual hosted row counts nor loss of records could be verified.
 
 Hosted account access and full hosted backup remain blocked. Before any cutover I must determine whether any unique real records were entered exclusively on Render, identify a supported recovery route if needed, and obtain explicit approval of the source of truth. Do not repeat login attempts, reset credentials, add seed variables, rotate either signing key, restart or redeploy to diagnose this failure. Continue non-production development without risking hosted records. No production changes were made.
+
+### Source-of-truth decision deferred — December 1, 2026
+
+I could not confirm whether the live Render installation contains unique important records. I therefore treat the hosted dataset as potentially valuable and leave the source-of-truth decision open. The verified local recovery is a candidate migration source, not an authorized replacement for the hosted database.
+
+The next recovery action is to ask Render Support whether a supported read-only inventory or secure export of the existing ephemeral SQLite database and private uploads is possible without modifying, upgrading, restarting or redeploying the service. Render's published [filesystem](https://render.com/docs/disks) and [SSH](https://render.com/docs/ssh) limitations mean that recovery cannot be guaranteed. No support request or hosted export has yet been completed as part of this checkpoint.
+
+Independent synthetic private-storage development and tests may proceed on the unmerged development branch, without real hosted data or production changes. The production cutover remains blocked until hosted recovery possibilities and data ownership are reviewed and an explicit migration decision is made.
