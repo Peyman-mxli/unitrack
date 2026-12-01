@@ -46,3 +46,8 @@ From `config.py`, lines 90–102 at the reviewed revision. Excerpt may require s
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 
 [Return to course index](README.md)
+
+
+## Complete practical Render walkthrough
+
+[UniTrack — Render deployment and operations guide](../deployment/RENDER-DEPLOYMENT-GUIDE.md) includes the observed live site, actual WSGI entry point, GitHub connection, release workflow, environment configuration, free hosting limitations and recovery practices.

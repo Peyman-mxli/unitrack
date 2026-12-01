@@ -11,6 +11,13 @@
 **Updated academic security proposal and code-to-feature map:** [Proyecto Integrador II — Seguridad 2026](docs/PROYECTO_INTEGRADOR_II_SEGURIDAD_2026.md). The linked report includes evidence requests PF-01–PF-22; unverified cases remain pending rather than being marked passed.
 
 
+## Live UniTrack and Render deployment
+
+- **[Open UniTrack online](https://unitrack-c0zt.onrender.com)** — the existing Render service.
+- **[Complete Render deployment and operations guide](docs/deployment/RENDER-DEPLOYMENT-GUIDE.md)** — GitHub connection, build and start commands, environment variables, free hosting, deployment, testing and recovery.
+
+The observed Render deployment tracks main; verify operational readiness before merging changes that can trigger automatic deployment.
+
 ## UniTrack Engineering Masterclass (English)
 
 Learn the entire project step by step through **27 numbered lessons**, actual source-code excerpts, practical exercises, and review questions with answers.
