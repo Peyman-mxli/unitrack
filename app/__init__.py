@@ -112,6 +112,9 @@ def create_app():
     from .services.photo_storage_config import configure_photo_storage
     configure_photo_storage(app)
 
+    from .services.managed_database import configure_database_startup
+    managed_database = configure_database_startup(app)
+
     db.init_app(app)
     migrate.init_app(app, db)
 
@@ -796,10 +799,12 @@ def create_app():
         from .models.password_history_model import PasswordHistory
         from .models.login_security_model import LoginSecurityState
 
-        db.create_all()
-
-        # 🔥 CREATE DEFAULT ADMIN
-        seed_default_admin()
+        if managed_database:
+            from .services.managed_database import verify_managed_database
+            verify_managed_database(db.engine, db.metadata)
+        else:
+            db.create_all()
+            seed_default_admin()
 
     @app.route("/account/profile-photo", methods=["GET"])
     @login_required
