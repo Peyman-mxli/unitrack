@@ -1056,7 +1056,7 @@ def create_app():
         from app.services.access_log_service import (
             get_user_current_access_status, build_access_table_rows,
             build_personal_access_events, count_personal_access_events,
-            get_student_self_report_status,
+            get_member_self_report_status,
         )
         if not current_user.is_active_user or current_user.role not in {
             "estudiante", "docente", "personal", "administrativo"
@@ -1078,8 +1078,8 @@ def create_app():
             "name": f"{current_user.first_name} {current_user.last_name}".strip(),
             "username": current_user.username,
             "user_id_code": current_user.user_id_code or "—",
-            "self_report_status": get_student_self_report_status(current_user.id)
-                if current_user.role == "estudiante" else None,
+            "self_report_status": get_member_self_report_status(current_user.id)
+                if current_user.role in {"estudiante", "docente", "personal"} else None,
         })
         response.headers["Cache-Control"] = "private, no-store, max-age=0"
         return response
