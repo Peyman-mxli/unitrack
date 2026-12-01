@@ -36,6 +36,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", required=True)
     parser.add_argument("--recovery", type=Path, required=True)
+    parser.add_argument("--expected-rows", type=int, default=144,
+                        help="Verified record count of the selected recovery snapshot")
     args = parser.parse_args()
     stage = "environment"
     try:
@@ -98,12 +100,12 @@ def main():
                         "Unexpected database identity or writable transaction")
                 require(len(db.metadata.tables) == 30, "Unexpected model count")
                 require(sum(session.execute(db.select(db.func.count()).select_from(t)).scalar_one()
-                            for t in db.metadata.sorted_tables) == 144,
+                            for t in db.metadata.sorted_tables) == args.expected_rows and args.expected_rows > 0,
                         "Recovery target row inventory changed")
                 users = session.execute(db.select(User)).scalars().all()
                 admins = [u for u in users if u.role == "administrativo"]
                 require(len(users) == 6 and len(admins) == 2, "Unexpected account inventory")
-                print("PASS: isolated read-only target, 144 records, six users, two administrators",
+                print("PASS: isolated read-only target,", args.expected_rows, "records, six users, two administrators",
                       flush=True)
 
                 stage = "MFA secret continuity"
