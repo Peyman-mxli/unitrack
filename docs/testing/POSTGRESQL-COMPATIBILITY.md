@@ -755,3 +755,15 @@ I executed UT-028 - Default Object Privilege Verification. The SQL Editor displa
 The supplied result reports successful cleanup with no assertion error reported. The scripted checks cover runtime CRUD grants, denied administrative table grants, sequence USAGE without SELECT or UPDATE, denied function execution, and absence of effective table, sequence or function grants for anon, authenticated, service_role and authenticator. This is catalog-level verification; actual operations and RLS behavior remain separate tests.
 
 Next: a transaction-scoped synthetic RLS-enabled table test under SET LOCAL ROLE unitrack_runtime, exercising permitted CRUD and denied DDL/TRUNCATE/sequence reset, followed by rollback and cleanup verification. The NOLOGIN role is tested by the administrator explicitly assuming it for the transaction; this is not a real runtime password or connection test. No actual records or production data are authorized for transfer.
+
+### Synthetic runtime CRUD and RLS enforcement — PASS reported
+
+I executed UT-028 - Runtime CRUD and RLS Security Test. The supplied result was:
+
+| test_table_removed | test_sequence_removed | unauthorized_table_absent |
+|---|---|---|
+| true | true | true |
+
+No assertion error was reported. The transaction temporarily grants postgres SET membership in unitrack_runtime, creates an owner-owned synthetic table and sequence, verifies RLS default-deny behavior, adds a backend-only policy and exercises real INSERT, SELECT, UPDATE and DELETE under SET LOCAL ROLE unitrack_runtime. The scripted negative checks reject CREATE TABLE, ALTER TABLE, TRUNCATE and setval. ROLLBACK removes the synthetic objects and is intended to revert the temporary role grant as well. The three returned booleans confirm object cleanup. This is not an independently authenticated runtime connection or a proof of per-user RLS authorization: Flask remains the user-level authorization boundary.
+
+Next: independently inspect the post-rollback state, including role memberships, empty application schema, continued NOLOGIN status, and effective schema access restrictions, before provisioning credentials or creating persistent tables. Production data transfer and deployment remain pending.
