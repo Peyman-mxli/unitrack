@@ -162,7 +162,7 @@ Recovery verification: PASS
 
 The recovery snapshot, secret-key copy and all 13 private files match their local originals. Eight database photo references were checked, with no missing or unrecognized references. No sensitive values or filenames are published. This is a byte-level recovery audit, not a full application restore drill. The backup is not encrypted by the copy procedure and should be stored securely. A fresh consistent backup is required before cutover if the local application has changed since this snapshot.
 
-## Synthetic migration rehearsal — pending execution
+## Synthetic migration rehearsal — verified
 
 `scripts/rehearse_postgres_migration.py` creates a temporary synthetic SQLite database from the actual 30 model tables and a unique PostgreSQL database in the existing local Docker container. It never opens the real database or key file and does not connect to Supabase. The rehearsal transfers a small representative fixture across the complete table inventory using typed SQLAlchemy values and foreign-key dependency order. It deliberately injects a late failure to verify transaction rollback, compares every copied row and column after commit, aligns populated serial sequences, tests foreign-key rejection and inserts a new synthetic user to confirm ID advancement. No actual production transfer is implemented or authorized by this rehearsal.
 
@@ -170,4 +170,30 @@ The recovery snapshot, secret-key copy and all 13 private files match their loca
 python scripts/rehearse_postgres_migration.py
 ```
 
-Result: pending. The fixture populates representative identity, security, access and visitor tables; unpopulated tables are checked for schema and empty-row equality. A separate dry-run against the actual recovery snapshot in a local protected target, and verification of real credential and photo continuity, remain necessary before production cutover.
+### Verified migration rehearsal — December 1, 2026
+
+I synchronized revision [eeb37be](https://github.com/Peyman-mxli/unitrack/commit/eeb37bed2cda91294edecde8460edae006276ad9) and executed the rehearsal. Actual terminal evidence:
+
+```text
+Synthetic migration target: unitrack_pg_migration_6c81c3dc16a871c1
+PASS: 30-table synthetic SQLite and PostgreSQL schemas
+PASS: entire transfer rolls back on injected failure
+PASS: all 30 table counts and typed row values match after commit
+PASS: sequence alignment for populated generated IDs: 5
+PASS: PostgreSQL rejects invalid foreign key
+PASS: new generated user ID advances beyond imported IDs
+Synthetic migration rehearsal: PASS
+Synthetic target retained for inspection: unitrack_pg_migration_6c81c3dc16a871c1
+```
+
+All six reported checks passed. The fixture populates representative identity, security, access and visitor tables; empty tables are checked for schema and empty-row equality. Five populated generated-ID sequences were aligned. No real records, photos or secrets were transferred. The migration rehearsal was local; it does not establish production cloud migration readiness.
+
+## Continuation checkpoint
+
+- Current working branch: `test/postgresql-compatibility`, based on unmerged UT-006.
+- Last verified execution revision: `eeb37be`.
+- Completed: Supabase connectivity, Docker PostgreSQL 17.12, SQLite backup and strict schema audit, private recovery verification (30 tables, 144 records, 13 files, 8 photo references, no foreign-key violations), bootstrap 5/5, targeted 15/15, broad 108/108, synthetic migration rehearsal 6/6.
+- Next: design a restricted, opt-in local migration rehearsal using the verified private recovery snapshot; validate all actual row values and key relationships, sequence advancement and restored application behavior with the existing local key, including MFA and QR continuity. Do not publish any real data or secrets.
+- Before cloud cutover: resolve separate hosted records and mismatched signing keys, obtain a fresh consistent recovery backup, verify dedicated Supabase database configuration and least-privilege access, implement and test private photo storage, validate hosted administrator access and recovery, and coordinate reviewed deployment.
+- Preserve original SQLite, recovery files, original keys, and untracked MainPage.png. Do not change Render environment, merge branches or write to the live Supabase project before approval and readiness checks.
+
