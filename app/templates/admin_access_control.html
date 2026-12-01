@@ -491,6 +491,7 @@
 
 {% set is_campus_admin = current_user.role == 'administrativo' %}
 {% set is_student = current_user.role == 'estudiante' %}
+{% set student_reports = is_student and (self_report_enabled|default(false)) %}
 {% set is_spanish = current_language == 'es' %}
 {% set access_form_target = request.path %}
 {% set records = global_access_records if is_campus_admin and global_access_records is defined else [] %}
@@ -571,7 +572,9 @@
 <div style="margin-bottom:18px;">
     <h1 class="section-title">{{ t('Access Control System') }}</h1>
     <p class="section-subtitle">
-        {% if is_student and not (self_scan_enabled|default(false)) %}
+        {% if student_reports %}
+        {{ 'Registra tus movimientos personales con tu QR. La presencia oficial se registra por separado en la puerta.' if is_spanish else 'Record your own movements with your QR. Official presence is recorded separately at the gate.' }}
+        {% elif is_student and not (self_scan_enabled|default(false)) %}
         {{ "Presenta tu QR al operador autorizado. Aquí puedes consultar tus entradas y salidas oficiales en tiempo real." if is_spanish else "Present your QR to an authorized operator. Your official entry and exit history updates here automatically." }}
         {% else %}
         {{ t('Use your QR code to check in or check out.') }}
@@ -604,7 +607,9 @@
 <section class="operator-qr-card" id="{{ 'studentAccessCamera' if is_student else 'operatorAccessScanner' }}" aria-labelledby="operatorQrTitle">
     <h2 id="operatorQrTitle">{{ "Escáner QR de Acceso" if current_language == "es" else "Campus Access QR Scanner" }}</h2>
     <p class="qr-instructions">
-        {% if is_student %}
+        {% if student_reports %}
+        {{ "Escanea únicamente tu QR permanente para alternar Entrada y Salida como autoregistro. El registro oficial requiere un operador autorizado." if is_spanish else "Scan only your permanent QR to alternate self-reported entry and exit. Official access requires an authorized operator." }}
+        {% elif is_student %}
         {{ "Escanea y verifica únicamente tu propio QR. Para registrar una entrada o salida oficial, presenta tu QR al personal autorizado." if is_spanish else "Scan and verify only your own QR. Authorized staff must record official entry and exit." }}
         {% else %}
         {{ "Escanea el QR firmado con la cámara o una imagen y confirma para registrar entrada o salida." if is_spanish else "Scan a signed QR with the camera or a photo and confirm entry or exit." }}
@@ -620,7 +625,7 @@
                   placeholder="{{ 'El contenido aparece aquí cuando la cámara detecta el QR' if current_language == 'es' else 'Camera QR content appears here' }}"></textarea>
         {% include "qr_camera_widget.html" %}
         <button type="submit" class="operator-qr-submit">
-            {{ ("Verificar mi QR" if is_spanish else "Verify my QR") if is_student and not (self_scan_enabled|default(false)) else ("Confirmar acceso" if is_spanish else "Confirm Access") }}
+            {{ ("Registrar mi movimiento" if is_spanish else "Record my movement") if student_reports else ("Verificar mi QR" if is_spanish else "Verify my QR") if is_student and not (self_scan_enabled|default(false)) else ("Confirmar acceso" if is_spanish else "Confirm Access") }}
         </button>
     </form>
 
@@ -656,7 +661,7 @@
 <section class="operator-qr-card" aria-labelledby="operatorPassTitle">
     <h2 id="operatorPassTitle">{{ "Ingresar código de acceso" if current_language == "es" else "Enter Access Code" }}</h2>
     <p class="qr-instructions">
-        {{ ("Verifica únicamente tu propio código personal; el registro de acceso oficial requiere personal autorizado." if is_spanish else "Verify only your personal access code; official campus access requires authorized staff.") if is_student else ("Si no es posible leer el QR, introduce el código personal de respaldo. No utilices IDs de usuario ni códigos de registro." if is_spanish else "If the QR is unavailable, enter the personal backup access code. Do not enter user IDs or registration codes.") }}
+        {{ ("Registra tu movimiento personal con tu código permanente. No verifica presencia física." if is_spanish else "Record your personal movement using your permanent code. This does not verify physical presence.") if student_reports else ("Verifica únicamente tu propio código personal; el registro de acceso oficial requiere personal autorizado." if is_spanish else "Verify only your personal access code; official campus access requires authorized staff.") if is_student else ("Si no es posible leer el QR, introduce el código personal de respaldo. No utilices IDs de usuario ni códigos de registro." if is_spanish else "If the QR is unavailable, enter the personal backup access code. Do not enter user IDs or registration codes.") }}
     </p>
     <form method="POST" action="{{ access_form_target }}"
           style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
@@ -670,7 +675,7 @@
                style="flex:1;min-width:210px;padding:13px;border-radius:11px;border:1px solid #cbd5e1;
                       font-weight:800;font-size:16px;letter-spacing:0.08em;text-transform:uppercase;">
         <button type="submit" class="operator-qr-submit">
-            {{ ("Verificar código" if is_spanish else "Verify code") if is_student and not (self_scan_enabled|default(false)) else ("Registrar con código" if is_spanish else "Register with code") }}
+            {{ ("Registrar mi movimiento" if is_spanish else "Record my movement") if student_reports else ("Verificar código" if is_spanish else "Verify code") if is_student and not (self_scan_enabled|default(false)) else ("Registrar con código" if is_spanish else "Register with code") }}
         </button>
     </form>
 </section>
@@ -707,6 +712,7 @@
     </div>
 </section>
 
+{% if student_reports %}<p style="font-weight:800;margin:12px 0 6px">{{ "Presencia oficial registrada en puerta" if is_spanish else "Official gate-verified presence" }}</p>{% endif %}
 <div class="summary-card">
     <div class="summary-header">
         <div class="summary-avatar">
@@ -848,10 +854,12 @@
                             <strong style="color:#b91c1c;">{{ 'Salida' if current_language == 'es' else 'Check-out' }}</strong>
                         {% endif %}
                     </td>
-                    <td>{{ ('Pase de visitante' if current_language == 'es' else 'Visitor pass') if record.access_method == 'visitor' else ('Autoregistro local' if current_language == 'es' else 'Local self-report') if record.access_method == 'self_service' else ('Código' if current_language == 'es' else 'Manual code') if record.access_method == 'manual' else 'QR' }}</td>
+                    <td>{{ ('Pase de visitante' if current_language == 'es' else 'Visitor pass') if record.access_method == 'visitor' else ('Autoregistro no verificado' if is_spanish else 'Unverified self-report') if record.access_method == 'self_report' else ('Autoregistro local' if current_language == 'es' else 'Local self-report') if record.access_method == 'self_service' else ('Código' if current_language == 'es' else 'Manual code') if record.access_method == 'manual' else 'QR' }}</td>
                     <td>{{ record.duration }}</td>
                     <td>
-                        {% if record.status == "checked_in" %}
+                        {% if record.access_method == 'self_report' %}
+                            <span class="status-badge {{ 'status-green' if record.status == 'checked_in' else 'status-red' }}">{{ ('Dentro (autoregistro)' if is_spanish else 'Inside (self-reported)') if record.status == 'checked_in' else ('Fuera (autoregistro)' if is_spanish else 'Outside (self-reported)') }}</span>
+                        {% elif record.status == "checked_in" %}
                             <span class="status-badge status-green">{{ t('Inside Campus') }}</span>
                         {% else %}
                             <span class="status-badge status-red">{{ t('Outside Campus') }}</span>
@@ -871,6 +879,19 @@
 </div>
 
 {% else %}
+{% if student_reports %}
+<section class="operator-qr-card" id="studentSelfReportSummary">
+    <h2>{{ "Mi autoregistro de acceso" if is_spanish else "My self-reported access" }}</h2>
+    <p class="qr-instructions">{{ "Movimientos personales no verificados en la puerta. No modifican la presencia oficial." if is_spanish else "Personal movements not verified at the gate. They do not change official campus presence." }}</p>
+    <div aria-live="polite"><span data-self-report-status class="status-badge {{ 'status-green' if self_report_status.is_inside else 'status-red' }}">{{ ("Dentro (autoregistro)" if is_spanish else "Inside (self-reported)") if self_report_status.is_inside else ("Fuera (autoregistro)" if is_spanish else "Outside (self-reported)") if self_report_status.has_records else ("Sin autoregistros" if is_spanish else "No self-reports") }}</span></div>
+    <div class="summary-grid" style="margin-top:12px">
+        <div class="summary-mini"><div class="summary-mini-label">{{ t('Latest Date') }}</div><div class="summary-mini-value" data-self-report-date>{{ self_report_status.date }}</div></div>
+        <div class="summary-mini"><div class="summary-mini-label">{{ t('Check-In Time') }}</div><div class="summary-mini-value" data-self-report-in>{{ self_report_status.last_check_in }}</div></div>
+        <div class="summary-mini"><div class="summary-mini-label">{{ t('Check-Out Time') }}</div><div class="summary-mini-value" data-self-report-out>{{ self_report_status.last_check_out }}</div></div>
+        <div class="summary-mini"><div class="summary-mini-label">{{ t('Hours') }}</div><div class="summary-mini-value" data-self-report-hours>{{ self_report_status.hours_today }}</div></div>
+    </div>
+</section>
+{% endif %}
 {% include "personal_access_events.html" %}
 <script src="{{ url_for('static', filename='js/access-history-live.js') }}" defer></script>
 {% endif %}
