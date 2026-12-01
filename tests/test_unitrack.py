@@ -1035,6 +1035,133 @@ class UniTrackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 save_profile_photo(photo(bytes(huge), "huge.png"), kind="test")
 
+    def test_cloud_photo_upload_routes_preserve_objects_on_commit_errors(self):
+        """Exercise actual student/visitor upload routes with real DB transactions."""
+        from io import BytesIO
+        from uuid import uuid4
+        from unittest.mock import Mock, patch
+        from PIL import Image
+        from sqlalchemy import inspect
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorPass, VisitorPassPhoto
+        from app.services.cloud_photo_response import EXTENSION
+
+        def portrait(color, format="PNG"):
+            output = BytesIO()
+            Image.new("RGB", (24, 18), color).save(output, format=format)
+            return output.getvalue()
+
+        old_profile = "photos/student_" + uuid4().hex + ".jpg"
+        old_visitor = "photos/visitor_" + uuid4().hex + ".jpg"
+        objects = {old_profile: portrait("blue", "JPEG"),
+                   old_visitor: portrait("green", "JPEG")}
+        backend = Mock()
+
+        def upload(name, data):
+            self.assertNotIn(name, objects)
+            objects[name] = data
+            return name
+
+        backend.upload.side_effect = upload
+        backend.download.side_effect = objects.__getitem__
+
+        with self.app.app_context():
+            student = self.db.session.execute(self.db.select(User).where(
+                User.username == "StudentA")).scalar_one()
+            admin_user = self.db.session.execute(self.db.select(User).where(
+                User.username == "Admin")).scalar_one()
+            uid, previous = student.id, student.photo_path
+            student.photo_path = "supabase:" + old_profile
+            item = VisitorPass(linked_user_id=uid, full_name="Synthetic rollback test",
+                               purpose="Offline transaction test", issued_by=admin_user.id,
+                               nonce=uuid4().hex, starts_at=datetime.utcnow(),
+                               expires_at=datetime.utcnow() + timedelta(hours=1))
+            self.db.session.add(item)
+            self.db.session.flush()
+            pid = item.id
+            self.db.session.add(VisitorPassPhoto(pass_id=pid,
+                                photo_path="supabase:" + old_visitor))
+            self.db.session.commit()
+
+        try:
+            student_client = self._signed_in_client("StudentA")
+            admin = self._signed_in_client("Admin")
+            targets = (
+                (student_client, "/student/configuration", "/student/configuration/photo",
+                 "photo", User, uid, "/account/profile-photo"),
+                (admin, "/credentials/manage", f"/credentials/visitors/{pid}/photo",
+                 "visitor_photo", VisitorPassPhoto, pid, f"/credentials/visitor-photo/{pid}"),
+            )
+            with patch.dict(self.app.extensions, {EXTENSION: backend}), patch.dict(
+                    self.app.config, {"UNITRACK_CLOUD_PHOTO_WRITES": True}):
+                for client, form_url, route, field, model, pk, read_url in targets:
+                    page = client.get(form_url)
+                    self.assertEqual(page.status_code, 200)
+                    token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+                    self.assertIsNotNone(token)
+                    csrf = token.group(1).decode()
+
+                    def persisted_reference():
+                        with self.app.app_context():
+                            return self.db.session.get(model, pk).photo_path
+
+                    previous_reference = persisted_reference()
+                    original_commit = self.db.session.commit
+
+                    for mode in ("before_commit", "after_commit", "success"):
+                        with self.subTest(route=route, mode=mode):
+                            hits = []
+                            existing_names = set(objects)
+
+                            def injected_commit():
+                                changed = [
+                                    record for record in self.db.session.dirty
+                                    if isinstance(record, model)
+                                    and inspect(record).attrs.photo_path.history.has_changes()
+                                    and str(record.photo_path or "").startswith("supabase:")
+                                ]
+                                if not changed:
+                                    return original_commit()
+                                self.assertEqual(len(changed), 1)
+                                hits.append(changed[0].photo_path)
+                                if mode == "before_commit":
+                                    # Flush actual SQL, then force the route to roll it back.
+                                    self.db.session.flush()
+                                    raise RuntimeError("Synthetic failure before commit")
+                                original_commit()
+                                if mode == "after_commit":
+                                    # Simulate an error reported after the DB committed.
+                                    raise RuntimeError("Synthetic error after commit")
+
+                            with patch.object(self.db.session, "commit",
+                                              side_effect=injected_commit):
+                                response = client.post(route, data={
+                                    "csrf_token": csrf,
+                                    field: (BytesIO(portrait("red")), "fixture.png"),
+                                }, content_type="multipart/form-data")
+                            self.assertIn(response.status_code, (302, 303))
+                            self.assertEqual(len(hits), 1, "Did not exercise intended commit path")
+                            new_names = set(objects) - existing_names
+                            self.assertEqual(len(new_names), 1)
+                            name = new_names.pop()
+                            self.assertEqual(hits[0], "supabase:" + name)
+                            expected = previous_reference if mode == "before_commit" else hits[0]
+                            self.assertEqual(persisted_reference(), expected)
+                            self.assertTrue(existing_names.issubset(objects))
+                            backend.delete.assert_not_called()
+                            with client.get(read_url) as photo:
+                                self.assertEqual(photo.status_code, 200)
+                                self.assertEqual(photo.data, objects[expected.removeprefix("supabase:")])
+                                self.assertTrue(photo.cache_control.private)
+                                self.assertTrue(photo.cache_control.no_store)
+                            previous_reference = expected
+        finally:
+            with self.app.app_context():
+                self.db.session.get(User, uid).photo_path = previous
+                self.db.session.delete(self.db.session.get(VisitorPassPhoto, pid))
+                self.db.session.delete(self.db.session.get(VisitorPass, pid))
+                self.db.session.commit()
+
     def test_cloud_photo_reads_require_authorization_and_fail_closed(self):
         """All three real photo routes use an injected mock only after authorization."""
         from io import BytesIO
