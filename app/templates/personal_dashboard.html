@@ -261,6 +261,13 @@
             width: 100%;
         }
     }
+
+    .dashboard-shell,.hero-panel,.info-card,.details-card,.details-grid > *{min-width:0}
+    .hero-title,.hero-user-id,.info-value,.highlight-text,.details-grid > *{overflow-wrap:anywhere}
+    .hero-avatar{flex-shrink:0;max-width:100%}
+    @media (max-width:860px){.hero-content{width:100%}}
+    @media (max-width:640px){.primary-action,.secondary-action{min-width:0;text-align:center;min-height:44px}}
+
 </style>
 
 {% set is_spanish = (current_user.language == "es" or session.get("language") == "es") %}
