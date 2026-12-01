@@ -261,3 +261,23 @@ The application startup, real login route, mandatory enrollment, protected dashb
 I traced the failure to the global `add_web_security_headers` after-request handler, which overwrote the photograph endpoint's `private, no-store, max-age=0` with `no-store, max-age=0`. The previous tests required only `no-store`, so they did not detect the missing `private` directive. This is a confirmed header-policy inconsistency, not evidence that a cache stored or disclosed an image; `no-store` remained present in the source policy.
 
 I strengthened the existing profile, legacy profile and visitor photograph regression assertions to require `private`, `no-store`, and `max-age=0` ([c70547b](https://github.com/Peyman-mxli/unitrack/commit/c70547bf05172bc7f677d9ee1c9060e3a6a0861e)). I changed the central dynamic-response policy to enforce all three directives without changing the static path cache policy ([b492a10](https://github.com/Peyman-mxli/unitrack/commit/b492a10677ea18d0090eaa3e36df3da3b0dd61de)). The fix and strengthened tests are committed but their post-fix execution results are not yet verified. Rerun the private application rehearsal and synthetic regressions before closing the defect. Preserve the original verified recovery target and all rehearsal clones. No hosted services were modified.
+
+### Post-fix restored application rehearsal — PASS, December 1, 2026
+
+I synchronized revision [af5efb1](https://github.com/Peyman-mxli/unitrack/commit/af5efb1159526dbd29c127c0e824f1a848c86ae4) and reran the same recovery application script against a new private local clone of the verified recovery database. I supplied my existing administrator credentials privately. Actual terminal evidence, excluding credential prompts:
+
+```text
+Private application test clone: unitrack_pg_appcheck_d87bed0b7f0605d4
+PASS: full application booted on isolated clone; 30 tables, 144 records
+PASS: actual browser login route established restored administrator session
+PASS: mandatory MFA enrollment and protected dashboard access on clone
+PASS: fresh login requires MFA and used TOTP is rejected
+PASS: fresh in-process TOTP accepted; protected dashboard accessible
+PASS: anonymous photo access denied; authenticated photo bytes and headers verified
+Local application login and automated MFA rehearsal: PASS
+Physical authenticator enrollment and other user/visitor photograph serving remain separate.
+```
+
+All six reported checks passed, including the previously failed private photograph cache-policy assertion. I verified the corrected policy through the actual authenticated application response, not only through source inspection. The photo-byte comparison, anonymous access denial, and automated MFA gates passed again. This verifies the fix for the tested restored account; strengthened synthetic profile, legacy profile and visitor photograph regression assertions still need execution before closing the defect. The previous 108/108 PostgreSQL and 110/110 SQLite results predate the cache-policy change.
+
+Next: rerun the broad PostgreSQL suite in a clean disposable worktree with synthetic data, followed by the SQLite regression suite. Retain all existing databases, recovery files and clones. Physical authenticator enrollment, other real user/visitor photo serving, private cloud storage, hosted key/record reconciliation and production cutover remain pending. No production changes or branch merges were made.
