@@ -19,6 +19,7 @@ from app.services.visitor_access_service import (
 )
 from app.utils.local_time import campus_now
 from app.services.profile_photo_service import save_profile_photo, delete_profile_photo
+from app.services.cloud_photo_response import CLOUD_PREFIX, serve_cloud_photo
 
 credential_bp = Blueprint("credential", __name__, url_prefix="/credentials")
 
@@ -275,6 +276,8 @@ def photo(user_id):
     if target.id != current_user.id and not _admin():
         abort(403)
     raw = str(target.photo_path or "").replace("\\", "/").lstrip("/")
+    if raw.startswith(CLOUD_PREFIX):
+        return serve_cloud_photo(raw)
     root = Path(__file__).resolve().parents[2]
     prefixes = ("private_uploads/profile_photos/", "app/static/uploads/",
                 "app/static/img/profiles/", "app/routes/static/uploads/")
@@ -463,6 +466,8 @@ def visitor_photo(pass_id):
     if photo_record is None:
         abort(404)
     raw_path = str(photo_record.photo_path or "").replace("\\", "/")
+    if raw_path.startswith(CLOUD_PREFIX):
+        return serve_cloud_photo(raw_path, visitor=True)
     if not raw_path.startswith("private_uploads/profile_photos/visitor_"):
         abort(404)
     root = Path(__file__).resolve().parents[2]
