@@ -582,3 +582,20 @@ Before actual migration, rerun the saved read-only whole-bucket audit in Supabas
 I reran the saved read-only UT-024 - Private Bucket Configuration Audit after the live Flask Storage rehearsal. The supplied result independently confirms that unitrack-photos remains private (public=false), with file_size_limit=5242880, allowed_mime_types=["image/jpeg"], and total_objects=0. Step 26 is complete for the tested synthetic application and Storage scope. No real photograph or production record was transferred.
 
 Step 27 prepares a read-only migration inventory from the preserved recovery snapshot. Keep all 13 original files, including the five previously reported unreferenced files, and validate the eight referenced files against the actual snapshot. Do not upload, modify database references, or delete any files during inventory. Real transfer, cloud database permissions, fresh backup and explicit cutover approval remain pending.
+
+### Read-only recovery photograph migration inventory — PASS
+
+I synchronized [bca762d](https://github.com/Peyman-mxli/unitrack/commit/bca762d863804bd869f817f469511a80898b99c9) and ran the read-only recovery photograph migration inventory against the preserved local snapshot.
+
+```text
+PASS: snapshot and 13 recovery photographs match original copies
+PASS: snapshot integrity; profile references: 6 ; visitor references: 2
+PASS: unique cloud object mappings: 8
+PASS: referenced JPEGs compatible without re-encoding: 8
+Total planned upload bytes: 71463
+Unreferenced original files retained: 5
+PASS: recovery snapshot and photographs unchanged
+Photograph migration inventory: PASS (read-only; no uploads)
+```
+
+The eight referenced photographs fit the validated cloud object-name and JPEG requirements without re-encoding. All 13 originals remain preserved. The supplied output pertains to the preserved recovery snapshot, not a fresh production backup. No data was uploaded, deleted or modified. Next: implement and test an explicit two-phase reference migration using generated records and images, verifying exact readback before any reference is changed, atomic compare-and-update, rollback, and retention after uncertain outcomes. Production transfer remains unauthorized.
