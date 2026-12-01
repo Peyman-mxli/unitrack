@@ -36,6 +36,10 @@ Study the lessons in order. Each includes source-linked excerpts, explanations, 
 - [ ] [Lesson 26 — Deployment and production security](26-deployment-production-security.md)
 - [ ] [Lesson 27 — Technical project defense](27-technical-project-defense.md)
 
+## Supplemental technical references
+
+- [HTTP status codes — all named registry entries, Flask logs, troubleshooting and review questions](HTTP-STATUS-CODES.md)
+
 ## How to study
 
 1. Read the lesson and its objectives.
