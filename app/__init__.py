@@ -1051,30 +1051,35 @@ def create_app():
     @app.route("/api/access-control/live", methods=["GET"])
     @login_required
     def live_personal_access_history():
-        """Read-only status and history for the currently signed-in person.
-
-        No QR or access token is created here; the displayed credential stays
-        unchanged while entry/exit history updates from another operator.
-        """
+        """Read-only status and history scoped to the authenticated owner."""
+        from datetime import datetime
         from app.services.access_log_service import (
             get_user_current_access_status, build_access_table_rows,
             build_personal_access_events, count_personal_access_events,
         )
-        if getattr(current_user, "role", None) not in {
+        if not current_user.is_active_user or current_user.role not in {
             "estudiante", "docente", "personal", "administrativo"
         }:
             abort(403)
-        rows = build_access_table_rows(current_user)[:50]
-        events = build_personal_access_events(current_user)
-        return jsonify({
+        date_text = request.args.get("date", "").strip()
+        try:
+            selected_date = datetime.strptime(date_text, "%m/%d/%Y").date() if date_text else None
+        except ValueError:
+            abort(400)
+        # The filter affects history only, never the current campus status.
+        # Do not silently truncate the table when polling replaces server HTML.
+        events = build_personal_access_events(current_user, selected_date=selected_date)
+        response = jsonify({
             "status": get_user_current_access_status(current_user.id),
-            "records": rows,
-            "events": events[:100],
+            "records": build_access_table_rows(current_user)[:1],
+            "events": events,
             "event_counts": count_personal_access_events(events),
             "name": f"{current_user.first_name} {current_user.last_name}".strip(),
             "username": current_user.username,
             "user_id_code": current_user.user_id_code or "—",
         })
+        response.headers["Cache-Control"] = "private, no-store, max-age=0"
+        return response
 
     @app.route("/avisos", methods=["GET"])
     @login_required
