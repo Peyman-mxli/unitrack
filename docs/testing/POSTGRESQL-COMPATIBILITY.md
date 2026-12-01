@@ -648,3 +648,11 @@ Live PostgreSQL private photograph migration: PASS
 This verifies the combined migration primitive with actual local PostgreSQL transactions and real cloud Storage, using a simplified synthetic schema rather than actual recovery records. All eight generated photographs were verified byte for byte; the original synthetic references were restored before deleting confirmed test objects. The API inventory confirmed an empty bucket. The final process exit code was not separately supplied. No actual photographs, recovered records or production services were changed.
 
 Next: independently confirm whole-bucket cleanup with the saved read-only UT-024 - Private Bucket Configuration Audit. After that, prepare and verify the dedicated cloud database schema, least-privilege access and isolated synthetic database migration before requesting explicit approval for a fresh production backup and actual data transfer. Retain all recovery files and synthetic databases. Do not deploy or merge the development branch prematurely.
+
+### Independent post-migration Storage cleanup audit — PASS
+
+I reran the existing read-only UT-024 - Private Bucket Configuration Audit after the combined live PostgreSQL/Storage rehearsal. The supplied result confirms unitrack-photos, public=false, file_size_limit=5242880, allowed_mime_types=["image/jpeg"], total_objects=0. All eight generated rehearsal objects have been removed from the bucket inventory. Step 27 is complete within the synthetic migration scope; the eight actual referenced recovery photographs and five unreferenced files remain local and preserved.
+
+## Step 28 — Dedicated cloud PostgreSQL preparation
+
+Begin with a read-only inventory of the dedicated UniTrack project: PostgreSQL version, application/public schemas, existing relations, role attributes and effective grants. Flask remains the application authentication and authorization authority. Use separate schema ownership/migration privileges and least-privilege runtime access; keep application tables outside exposed Data API schemas, with explicit access restrictions. Verify the actual project identity and current configuration before creating any roles or tables. No real data transfer, Render change, or production cutover is authorized by this audit.
