@@ -239,3 +239,25 @@ PENDING: selected administrator has no enabled MFA; no authenticator proof
 ```
 
 The existing administrator password, preserved key, and six active permanent QR/code credentials passed their respective checks. One encrypted MFA record was successfully decrypted, but no MFA enrollment was enabled in the snapshot. Consequently, live authenticator verification was not exercised; the script intentionally reports pending rather than claiming a full pass. No existing accounts were modified, no counters or recovery codes were consumed, and no secret values were published. Full application login, MFA enrollment/enforcement and private photograph serving remain pending. Use a separate local rehearsal copy for write-producing application tests and preserve the verified recovery target. No hosted changes or production migration were authorized.
+
+## Restored application rehearsal — December 1, 2026
+
+I executed the isolated application rehearsal at [6ebc023](https://github.com/Peyman-mxli/unitrack/commit/6ebc023cfb52551509346c8cf28fb78f09b0a2c9). The script created a separate private PostgreSQL clone. I supplied my existing administrator credentials privately; the actual output, excluding credential prompts, was:
+
+```text
+Private application test clone: unitrack_pg_appcheck_4c16250c8620a29b
+PASS: full application booted on isolated clone; 30 tables, 144 records
+PASS: actual browser login route established restored administrator session
+PASS: mandatory MFA enrollment and protected dashboard access on clone
+PASS: fresh login requires MFA and used TOTP is rejected
+PASS: fresh in-process TOTP accepted; protected dashboard accessible
+FAIL: private profile photograph - Private photograph cache headers missing
+```
+
+The application startup, real login route, mandatory enrollment, protected dashboard, and automated MFA replay/verification passed. The photograph response passed the authenticated status and byte-equality assertions before failing the cache-policy assertion. The selected photograph endpoint's anonymous access check also passed earlier in the script. Physical authenticator enrollment was not tested. The overall application rehearsal remains failed pending a successful rerun.
+
+### Newly discovered cache-policy defect
+
+I traced the failure to the global `add_web_security_headers` after-request handler, which overwrote the photograph endpoint's `private, no-store, max-age=0` with `no-store, max-age=0`. The previous tests required only `no-store`, so they did not detect the missing `private` directive. This is a confirmed header-policy inconsistency, not evidence that a cache stored or disclosed an image; `no-store` remained present in the source policy.
+
+I strengthened the existing profile, legacy profile and visitor photograph regression assertions to require `private`, `no-store`, and `max-age=0` ([c70547b](https://github.com/Peyman-mxli/unitrack/commit/c70547bf05172bc7f677d9ee1c9060e3a6a0861e)). I changed the central dynamic-response policy to enforce all three directives without changing the static path cache policy ([b492a10](https://github.com/Peyman-mxli/unitrack/commit/b492a10677ea18d0090eaa3e36df3da3b0dd61de)). The fix and strengthened tests are committed but their post-fix execution results are not yet verified. Rerun the private application rehearsal and synthetic regressions before closing the defect. Preserve the original verified recovery target and all rehearsal clones. No hosted services were modified.
