@@ -1082,7 +1082,9 @@ class UniTrackTests(unittest.TestCase):
             with student_client.get("/account/profile-photo") as photo:
                 self.assertEqual(photo.status_code, 200)
                 self.assertEqual(photo.mimetype, "image/jpeg")
-                self.assertIn("no-store", photo.headers.get("Cache-Control", ""))
+                self.assertTrue(photo.cache_control.private)
+                self.assertTrue(photo.cache_control.no_store)
+                self.assertEqual(photo.cache_control.max_age, 0)
                 self.assertEqual(photo.data[:3], b"\xff\xd8\xff")
             self.assertEqual(
                 student_client.get("/static/uploads/profile_photos/something.jpg").status_code,
@@ -1109,6 +1111,9 @@ class UniTrackTests(unittest.TestCase):
                 self.db.session.commit()
             with student_client.get("/account/profile-photo") as legacy_response:
                 self.assertEqual(legacy_response.status_code, 200)
+                self.assertTrue(legacy_response.cache_control.private)
+                self.assertTrue(legacy_response.cache_control.no_store)
+                self.assertEqual(legacy_response.cache_control.max_age, 0)
             self.assertEqual(
                 anonymous.get("/static/" + legacy_path).status_code, 403
             )
@@ -2841,7 +2846,9 @@ class UniTrackTests(unittest.TestCase):
         with admin.get(f"/credentials/visitor-photo/{pass_id}") as image_response:
             self.assertEqual(image_response.status_code, 200)
             self.assertEqual(image_response.mimetype, "image/jpeg")
-            self.assertIn("no-store", image_response.headers.get("Cache-Control", ""))
+            self.assertTrue(image_response.cache_control.private)
+            self.assertTrue(image_response.cache_control.no_store)
+            self.assertEqual(image_response.cache_control.max_age, 0)
             self.assertTrue(image_response.data.startswith(b"\xff\xd8"))
         with admin.get(f"/credentials/visitor-qr/{pass_id}") as qr_response:
             self.assertEqual(qr_response.status_code, 200)
