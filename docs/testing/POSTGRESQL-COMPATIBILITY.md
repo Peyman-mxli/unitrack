@@ -297,3 +297,24 @@ Synthetic database retained for inspection: unitrack_pg_regression_23c1f03a3c4f6
 The post-fix suite reported 108/108 successful tests, compared with 108/108 in 78.400 seconds before the cache-policy change. The run used the existing broad PostgreSQL procedure, which includes the strengthened profile, legacy profile and visitor photograph assertions and excludes the two SQLite-specific database-health tests. The exact local HEAD and per-test log were not included in the supplied summary; I record the actual aggregate output without inventing them. No unexpected regression was reported.
 
 The remaining regression gate is the full SQLite suite (110 existing tests) in a separate clean worktree with synthetic fixtures. Preserve the working installation and all existing recovery databases. The local recovery rehearsal is successful for the exercised application paths, but physical authenticator enrollment, other real photo-serving paths, hosted key and record reconciliation, private cloud storage, and production deployment remain separate tasks.
+
+### Post-fix SQLite regression — PASS, December 1, 2026
+
+I ran the complete existing SQLite regression suite after the cache-policy correction. The supplied terminal summary was:
+
+```text
+Ran 110 tests in 63.523s
+
+OK
+```
+
+| Regression gate | Passed | Duration |
+|---|---:|---:|
+| SQLite | 110/110 | 63.523 seconds |
+| PostgreSQL | 108/108 | 78.467 seconds |
+
+The two post-fix suites report 218 successful test executions with no failures; the suites overlap and this is not a count of distinct test cases. The actual recovery application rehearsal also passed all six reported checks. The exact SQLite execution revision and per-test logs were not included in the supplied terminal summary.
+
+I consider the missing private cache directive defect resolved and verified for the tested development paths. The corrected dynamic-response policy, strengthened profile/legacy/visitor photo regression assertions and before/after recovery evidence are recorded above. This does not claim a production deployment or exhaustive verification of every real photograph.
+
+Next: complete the local recovery photograph reference/content audit and remaining real photograph-serving checks. Physical authenticator enrollment on the original accounts, hosted record/key reconciliation, private Supabase storage, fresh cutover backup, database least-privilege checks and production deployment remain pending. Do not merge UT-006 or this development branch, change hosted configuration, or delete any recovery material or rehearsal databases.
