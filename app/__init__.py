@@ -820,6 +820,11 @@ def create_app():
         elif value.startswith("static/"):
             value = value[len("static/"):]
 
+        # Remote reads are permitted only after the existing account checks.
+        from .services.cloud_photo_response import CLOUD_PREFIX, serve_cloud_photo
+        if value.startswith(CLOUD_PREFIX):
+            return serve_cloud_photo(value)
+
         private_prefix = "private_uploads/profile_photos/"
         legacy_prefixes = (
             "uploads/profile_photos/", "uploads/admins/",
