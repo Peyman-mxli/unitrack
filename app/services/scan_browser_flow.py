@@ -4,6 +4,7 @@ The session stores only bounded, one-time presentation fields, not the
 submitted credential. A successful or rejected scan redirects with 303.
 Reloading the resulting GET cannot re-execute the scan.
 """
+from datetime import datetime
 from flask import redirect, request, session, url_for
 from flask_login import current_user
 
@@ -26,7 +27,11 @@ def redirect_after_scan(result):
         "result": feedback,
     }
     # Preserve only the non-sensitive history filter, never submitted QR data.
-    date_filter = request.args.get("date", "")[:10]
+    date_filter = request.args.get("date", "")
+    try:
+        date_filter = datetime.strptime(date_filter, "%m/%d/%Y").strftime("%m/%d/%Y")
+    except ValueError:
+        date_filter = ""
     args = {"date": date_filter} if date_filter else {}
     response = redirect(url_for(request.endpoint, **args), code=303)
     response.headers["Cache-Control"] = "private, no-store"
