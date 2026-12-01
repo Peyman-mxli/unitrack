@@ -1020,7 +1020,10 @@ def create_app():
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         if not request.path.startswith("/static/"):
-            response.headers["Cache-Control"] = "no-store, max-age=0"
+            # Dynamic responses may contain account data, signed credentials or
+            # private photographs. Enforce both private and no-store centrally
+            # instead of discarding the private directive set by photo routes.
+            response.headers["Cache-Control"] = "private, no-store, max-age=0"
             response.headers["Pragma"] = "no-cache"
         response.headers.setdefault("Content-Security-Policy",
                                    "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'")
