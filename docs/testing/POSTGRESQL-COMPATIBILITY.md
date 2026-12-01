@@ -224,3 +224,18 @@ All seven reported checks passed. The target is a private local rehearsal databa
 - Verified database transfer: 30/30 tables, 144/144 records, 22 generated sequences, zero source foreign-key violations, original snapshot unchanged.
 - Next: verify existing administrator credentials, MFA and permanent QR continuity using the preserved key; check private photo references and restored application behavior in isolation.
 - Local and hosted key reconciliation, hosted record inventory, private Supabase Storage, fresh cutover backup, least-privilege verification and production deployment remain pending. UT-006 and this branch remain unmerged.
+
+## Read-only restored credential continuity — December 1, 2026
+
+I synchronized revision [e41dd74](https://github.com/Peyman-mxli/unitrack/commit/e41dd74318d6a8be513a214f35b21029aa8a1a2e) and ran `scripts/verify_recovery_credentials.py` against the isolated local recovery database. I entered my existing administrator credentials privately in the terminal. The sanitized execution evidence was:
+
+```text
+PASS: preserved local key matches recovery copy
+PASS: isolated read-only target, 144 records, six users, two administrators
+PASS: restored MFA secrets decrypt and generate valid-format TOTP; records: 1 ; enabled: 0
+PASS: permanent QR/code continuity; active: 6 ; inactive rejected: 0
+PASS: existing administrator password matches restored hash
+PENDING: selected administrator has no enabled MFA; no authenticator proof
+```
+
+The existing administrator password, preserved key, and six active permanent QR/code credentials passed their respective checks. One encrypted MFA record was successfully decrypted, but no MFA enrollment was enabled in the snapshot. Consequently, live authenticator verification was not exercised; the script intentionally reports pending rather than claiming a full pass. No existing accounts were modified, no counters or recovery codes were consumed, and no secret values were published. Full application login, MFA enrollment/enforcement and private photograph serving remain pending. Use a separate local rehearsal copy for write-producing application tests and preserve the verified recovery target. No hosted changes or production migration were authorized.
