@@ -479,3 +479,15 @@ OK
 The warning was expected from deliberate upstream failure injection. Assertions covered authenticated owner and administrator reads, linked visitor reads, anonymous and unrelated-user denials, pre-MFA administrator denial, invalid references, missing backend, sanitized upstream failures, exact JPEG bytes and private cache headers. This verifies the exercised Flask read routes using a mock, not real cloud-backed application requests. No live database or actual photographs were used.
 
 Next: opt-in writes through the shared photo service. Retain cloud objects after uncertain upload/commit outcomes rather than deleting an object that could still be referenced. Deferred orphan reconciliation must be reference-aware and independently authorized; the default local behavior remains unchanged.
+
+### Opt-in cloud write service tests — PASS
+
+I synchronized revision [01701ca](https://github.com/Peyman-mxli/unitrack/commit/01701cada7a8144099e258db45cae0cb82c0b78e) and ran `python -m unittest discover -s tests -p "test_cloud_photo_writes.py" -v`.
+
+```text
+Ran 8 tests in 0.161s
+
+OK
+```
+
+All eight named tests passed. The three reconciliation warnings were expected from deliberate upload/readback failure injection. The suite verifies default local behavior, opt-in JPEG re-encoding and byte readback, missing backend and invalid image rejection, no filesystem fallback, and conservative retention of cloud objects. It uses mocked storage and a temporary Flask context, not actual database commit/rollback. Next I will exercise the student upload and visitor replacement routes using synthetic records, including failure before commit and a simulated error after a successful commit. Cloud activation and real photograph transfer remain pending.
