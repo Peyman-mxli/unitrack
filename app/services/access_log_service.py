@@ -804,7 +804,7 @@ def get_global_access_stats():
 
     return stats
 
-def get_student_self_report_status(user_id):
+def get_member_self_report_status(user_id):
     """Separate, explicitly unverified personal status; never gate presence."""
     status = get_user_current_access_status(user_id, self_report=True)
     latest = get_latest_access_log_for_user(user_id, self_report=True)
@@ -813,15 +813,15 @@ def get_student_self_report_status(user_id):
     return status
 
 
-def record_student_self_scan(user, submitted):
-    """Alternate only the signed-in student's own unverified movement stream.
+def record_member_self_scan(user, submitted):
+    """Alternate only the signed-in member's own unverified movement stream.
 
     Reuses the existing table, but self-report rows cannot open/close official
     visits and never contribute to verified campus presence counters.
     """
     from app.services.permanent_credential_service import resolve_permanent_credential
-    if user.role != "estudiante" or not user.is_active_user:
-        raise ValueError("Active student account required.")
+    if user.role not in {"estudiante", "docente", "personal"} or not user.is_active_user:
+        raise ValueError("Active member account required.")
     received_at = get_current_system_datetime()
     try:
         owner, credential = resolve_permanent_credential(submitted)
@@ -839,10 +839,10 @@ def record_student_self_scan(user, submitted):
             raise ValueError("Movimiento ya registrado. Espera antes de escanear de nuevo.")
         if opened:
             log = create_check_out(student_id=user.id, self_report=True,
-                                   notes="Student self-reported checkout; not gate verified")
+                                   notes="Member self-reported checkout; not gate verified")
             return "check_out", log
         log = create_check_in(student_id=user.id, access_method=SELF_REPORT_METHOD,
-                              notes="Student self-reported check-in; not gate verified")
+                              notes="Member self-reported check-in; not gate verified")
         return "check_in", log
     except Exception:
         db.session.rollback()
