@@ -40,7 +40,7 @@
 .access-events-table th,.access-events-table td{padding:11px 12px;font-size:12px}
 @media(max-width:640px){.access-events-card{padding:14px}.access-events-table-wrap{overflow-x:auto}}
 </style>
-<section class="access-events-card" data-live-campus-history aria-labelledby="personalAccessHistoryTitle">
+<section class="access-events-card" data-live-campus-history data-live-url="{{ live_history_url|default(url_for('live_personal_access_history')) }}" aria-labelledby="personalAccessHistoryTitle">
   <div class="access-events-heading">
     <div>
       <h2 id="personalAccessHistoryTitle">{{ "Historial de Acceso al Campus" if access_es else "Campus Access History" }}</h2>
@@ -48,6 +48,7 @@
     </div>
     <div class="access-events-pill history-count" data-access-total-label>{{ access_event_counts.total }} {{ "movimientos" if access_es else "events" }}</div>
   </div>
+  <p data-access-sync role="status" aria-live="polite" style="font-size:12px;color:#475569;margin:0 0 12px">{{ "Actualización automática" if access_es else "Automatic updates" }}</p>
   <form method="GET" action="{{ history_page_url }}" class="access-events-filter">
     <label>{{ "Fecha" if access_es else "Date" }}
       <input type="text" name="date" placeholder="MM/DD/YYYY" value="{{ selected_date or '' }}" inputmode="numeric" aria-label="{{ 'Filtrar por fecha' if access_es else 'Filter by date' }}">
@@ -76,12 +77,15 @@
         <tr>
           <th>#</th>
           <th>{{ "Usuario" if access_es else "User" }}</th>
+          <th>{{ "Rol" if access_es else "Role" }}</th>
           <th>{{ "ID / Usuario" if access_es else "ID / Username" }}</th>
           <th>{{ "Fecha" if access_es else "Date" }}</th>
           <th>{{ "Hora" if access_es else "Time" }}</th>
           <th>{{ "Movimiento" if access_es else "Action" }}</th>
+          <th>{{ "Origen" if access_es else "Source" }}</th>
           <th>{{ "Duración" if access_es else "Duration" }}</th>
           <th>{{ "Estado después del evento" if access_es else "Status after event" }}</th>
+          <th>{{ "Entradas / Salidas del usuario" if access_es else "User entries / exits" }}</th>
         </tr>
       </thead>
       <tbody data-access-event-rows>
@@ -89,12 +93,15 @@
         <tr>
           <td>{{ loop.index }}</td>
           <td>{{ record.name }}</td>
+          <td>{{ ({"estudiante":"Estudiante","docente":"Docente","personal":"Trabajador","administrativo":"Administrador","visitante":"Visitante"} if access_es else {"estudiante":"Student","docente":"Teacher","personal":"Worker","administrativo":"Administrator","visitante":"Visitor"}).get(record.role, record.role) }}</td>
           <td>{{ record.user_id_code }}</td>
           <td>{{ record.date }}</td>
           <td>{{ record.time }}</td>
           <td>{% if record.action == "check_in" %}<span class="access-events-tag in">{{ "Entrada" if access_es else "Check-in" }}</span>{% else %}<span class="access-events-tag out">{{ "Salida" if access_es else "Check-out" }}</span>{% endif %}</td>
+          <td>{{ ("Pase de visitante" if access_es else "Visitor pass") if record.access_method == "visitor" else ("Autoregistro local" if access_es else "Local self-report") if record.access_method == "self_service" else ("Código" if access_es else "Manual code") if record.access_method == "manual" else "QR" }}</td>
           <td>{{ record.duration }}</td>
           <td>{% if record.status == "checked_in" %}<span class="access-events-tag in">{{ "Dentro del campus" if access_es else "Inside campus" }}</span>{% else %}<span class="access-events-tag out">{{ "Fuera del campus" if access_es else "Outside campus" }}</span>{% endif %}</td>
+          <td>{{ record.user_check_ins }} / {{ record.user_check_outs }}</td>
         </tr>
       {% endfor %}
       </tbody>
