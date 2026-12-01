@@ -743,3 +743,15 @@ Success. No rows returned
 The intended transaction removes global and schema-specific default table, sequence and function grants for PUBLIC and the default API roles when objects are created by unitrack_owner. It grants unitrack_runtime SELECT, INSERT, UPDATE and DELETE on future tables and USAGE on future sequences within unitrack. No runtime login or application data migration is intended. This successful execution message is not independent proof of the resulting grants.
 
 Next: verify a newly created synthetic owner-owned table, sequence and function inside a transaction ending in ROLLBACK. Inspect effective object permissions, including absence of TRUNCATE, REFERENCES, TRIGGER, MAINTAIN, sequence UPDATE and function EXECUTE for runtime; verify default API roles receive no privileges. Do not create persistent application objects until the probe succeeds.
+
+### Default object privilege verification — PASS
+
+I executed UT-028 - Default Object Privilege Verification. The SQL Editor displayed a warning about creating a table without RLS. I proceeded with the controlled synthetic transaction because it checks object grants, creates no real records, and explicitly rolls back all synthetic objects.
+
+| test_table_removed | test_sequence_removed | test_function_removed |
+|---|---|---|
+| true | true | true |
+
+The supplied result reports successful cleanup with no assertion error reported. The scripted checks cover runtime CRUD grants, denied administrative table grants, sequence USAGE without SELECT or UPDATE, denied function execution, and absence of effective table, sequence or function grants for anon, authenticated, service_role and authenticator. This is catalog-level verification; actual operations and RLS behavior remain separate tests.
+
+Next: a transaction-scoped synthetic RLS-enabled table test under SET LOCAL ROLE unitrack_runtime, exercising permitted CRUD and denied DDL/TRUNCATE/sequence reset, followed by rollback and cleanup verification. The NOLOGIN role is tested by the administrator explicitly assuming it for the transaction; this is not a real runtime password or connection test. No actual records or production data are authorized for transfer.
