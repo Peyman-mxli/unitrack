@@ -43,7 +43,7 @@ class BrevoEmailTests(unittest.TestCase):
         self.assertEqual(payload["sender"]["email"], self.args["sender"])
         self.assertEqual(payload["to"], [{"email": self.args["recipient"]}])
         self.assertEqual(payload["textContent"], self.args["body"])
-        self.assertIn("&amp;value=1", payload["htmlContent"])
+        self.assertNotIn("htmlContent", payload)
         self.connection.close.assert_called_once()
 
     def test_rejected_response_does_not_leak_or_retry(self):
@@ -68,7 +68,7 @@ class BrevoEmailTests(unittest.TestCase):
 
     def test_missing_or_invalid_settings_refused_before_network(self):
         for field, value in (("api_key", None), ("api_key", "bad\nkey"),
-                             ("sender", None), ("recipient", "not-an-email"),
+                             ("sender", None), ("recipient", "not-an-email"), ("recipient", "foo@@example.test"),
                              ("recipient", "test@example.test\nBcc: other@example.test"),
                              ("subject", "bad\nsubject"), ("body", "")):
             with self.subTest(field=field), self.assertRaises(EmailDeliveryError):
