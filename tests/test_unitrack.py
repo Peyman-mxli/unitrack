@@ -42,6 +42,35 @@ class UniTrackTests(unittest.TestCase):
             cls.db.engine.dispose()
         cls.folder.cleanup()
 
+
+    def test_legacy_photo_cleanup_preserves_cloud_mode_and_rejects_escape(self):
+        """Cloud migration must preserve old photo bytes; local cleanup stays confined."""
+        from pathlib import Path
+        from flask import Flask
+        from app.services.profile_photo_service import delete_profile_photo
+        with tempfile.TemporaryDirectory(prefix="unitrack-photo-retention-") as folder:
+            root = Path(folder)
+            app = Flask(__name__, root_path=str(root / "app"))
+            directory = root / "private_uploads" / "profile_photos"
+            directory.mkdir(parents=True)
+            name = "visitor_" + "a" * 32 + ".jpg"
+            relative = "private_uploads/profile_photos/" + name
+            target = directory / name
+            target.write_bytes(b"synthetic-original")
+            outside = root / "private_uploads" / name
+            outside.write_bytes(b"synthetic-outside")
+            with app.app_context():
+                for mode in ("supabase-read", "supabase"):
+                    app.config["UNITRACK_PHOTO_STORAGE_MODE"] = mode
+                    delete_profile_photo(relative)
+                    self.assertEqual(target.read_bytes(), b"synthetic-original")
+                app.config["UNITRACK_PHOTO_STORAGE_MODE"] = "local"
+                delete_profile_photo("private_uploads/profile_photos/../" + name)
+                self.assertEqual(outside.read_bytes(), b"synthetic-outside")
+                delete_profile_photo(relative)
+                self.assertFalse(target.exists())
+                self.assertEqual(outside.read_bytes(), b"synthetic-outside")
+
     def test_admin_mfa_enrollment_challenge_and_one_use_recovery(self):
         """Enrolled administrators need an authenticator or unused backup code."""
         import time
