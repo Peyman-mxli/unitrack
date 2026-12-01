@@ -126,6 +126,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--recovery", type=Path, required=True)
     parser.add_argument("--snapshot", required=True)
+    parser.add_argument("--expected-rows", type=int, default=144,
+                        help="Verified record count of the selected private snapshot")
     args = parser.parse_args()
     stage = "environment"
     source = target = None
@@ -178,8 +180,10 @@ def main():
             compare_schema(connection, metadata)
             check_keys(connection, metadata)
             counts = count_rows(connection, metadata)
-            require(sum(counts.values()) == 144, "Expected exactly 144 recovery records")
-        print("PASS: source inventory: 30 tables, 144 records and matching key definitions", flush=True)
+            require(args.expected_rows > 0 and sum(counts.values()) == args.expected_rows,
+                    "Recovery record count differs from verified snapshot")
+        print("PASS: source inventory: 30 tables,", args.expected_rows,
+              "records and matching key definitions", flush=True)
 
         stage = "create isolated local target"
         name = "unitrack_pg_recovery_" + secrets.token_hex(8)
@@ -226,7 +230,7 @@ def main():
                 require(count_rows(destination, metadata) == counts, "Count mismatch after commit")
                 verify_values(connection, destination, metadata)
                 check_keys(destination, metadata)
-        print("PASS: all 30 table counts and 144 typed rows match after commit", flush=True)
+        print("PASS: all 30 table counts and", args.expected_rows, "typed rows match after commit", flush=True)
         print("PASS: generated sequences checked above imported IDs and SQLite high-water marks:", checked,
               flush=True)
         status = 0
