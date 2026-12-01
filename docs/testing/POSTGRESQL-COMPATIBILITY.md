@@ -822,3 +822,21 @@ Saved notebook: [UT-028 - Application Schema Security Verification](https://supa
 Prepared scripts/verify_cloud_schema_and_runtime.py in [15e9cfe](https://github.com/Peyman-mxli/unitrack/commit/15e9cfe98bd6a4993ea3888418cc8c5c9ea5d2b6). It creates an isolated local ORM schema, compares table, column, constraint, index and sequence catalogs, checks all cloud tables are empty, requires hostname-verified TLS and private credential entry, provisions a new runtime password only after explicit terminal confirmation, and tests independent runtime authentication and rollback-scoped CRUD. This new script has not yet been executed. The runtime role remains NOLOGIN. Managed Flask startup must be reviewed and regression-tested with the restricted runtime account; existing hosted services are unchanged.
 
 Real record/photograph migration requires a fresh verified backup, matching application key strategy, private migration credentials and a tested rollback plan. No production cutover, branch merge or Render changes have occurred. Existing Render administrator login is not yet restored.
+
+### Actual cloud ORM schema parity and runtime authentication — PASS
+
+I ran scripts/verify_cloud_schema_and_runtime.py against the dedicated UniTrack project after creating a fresh local ORM reference database, unitrack_pg_cloudschema_4fce06a994e1284b. The first attempt was stopped before cloud authentication because no administrative password was supplied. On the successful attempt I privately supplied the administrative password, verified the server certificate and hostname, then privately provisioned a distinct runtime password.
+
+```text
+PASS: fresh 30-table ORM reference and 22 sequences
+PASS: cloud identity, verified TLS, NOLOGIN runtime and RLS preflight
+PASS: table, column, constraint, index and sequence definitions match; all cloud tables empty
+PASS: restricted runtime login provisioned
+PASS: real runtime login, private search path and all 30 table reads
+PASS: authenticated runtime CRUD, denied CREATE and rollback; no synthetic rows remain
+Cloud ORM schema parity and runtime authentication: PASS
+```
+
+The independent connector SQL audit confirmed runtime_login=true; superuser, createdb, createrole, replication, bypass_rls, owner membership, postgres membership and schema CREATE were all false. The database-specific search path remains unitrack, pg_temp. All 30 application tables are RLS-enabled and owned by unitrack_owner; user count and private Storage object count both zero. Security Advisor returned no lints. Saved notebook: [UT-028 - Runtime Authentication Security Audit](https://supabase.com/dashboard/project/kpgbvrxapevayqcvgctj/explorer/notebook/a60d3277-2b2e-4687-8c2a-c9ff359b5036). Source SQL [602f603](https://github.com/Peyman-mxli/unitrack/commit/602f603240a7925554c4d1406ffee37b73fe1fe5).
+
+I added explicit UNITRACK_DATABASE_MODE=managed startup support in [e2155cb](https://github.com/Peyman-mxli/unitrack/commit/e2155cbdf7b029ca878848e7d9aba56a9f718baa) and integrated it in [00a7bbb](https://github.com/Peyman-mxli/unitrack/commit/00a7bbba324e749a21186bf7a9a7aa58e7187b1e). In this mode startup verifies the restricted PostgreSQL connection, certificate-verification settings, actual TLS, role identity, search path, lack of schema CREATE and privileged role membership, and expected table/column inventory in a read-only transaction. It skips db.create_all and administrator seeding; the default bootstrap mode remains unchanged. The deployment must explicitly select managed mode. The new rehearsal [8748b5f](https://github.com/Peyman-mxli/unitrack/commit/8748b5f5b450e68dab3a6bca16a893c7eba67fc1) exercises actual Flask startup, secure cookie and MFA settings, anonymous login page rendering, anonymous photo denial, and all 30 empty table counts using the real restricted runtime account and a generated application key. These changes have not yet been execution-verified. Full SQLite/PostgreSQL regressions after storage and startup changes, legacy local photo retention, actual transfer tooling, fresh backup, preserved application key and explicit cutover remain outstanding. No recovery records were transferred and Render remains unchanged.
