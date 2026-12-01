@@ -4,7 +4,7 @@ A successful API response indicates provider acceptance, not inbox delivery.
 No fallback, redirects, automatic retries, response body logging or secret output.
 """
 from email.headerregistry import Address
-from html import escape
+from email.errors import MessageError
 from http.client import HTTPSConnection, HTTPException
 import json
 import ssl
@@ -26,7 +26,7 @@ def _address(value):
         if not address.username or not address.domain:
             raise ValueError("Incomplete address")
         return address.addr_spec
-    except (ValueError, TypeError, IndexError):
+    except (ValueError, TypeError, IndexError, MessageError):
         raise EmailDeliveryError("A valid email address is required") from None
 
 
@@ -46,7 +46,6 @@ def send_brevo_email(*, api_key, sender, recipient, subject, body):
         "to": [{"email": recipient}],
         "subject": subject,
         "textContent": body,
-        "htmlContent": "<html><body><pre>" + escape(body) + "</pre></body></html>",
     }, ensure_ascii=False).encode("utf-8")
     connection = None
     try:
