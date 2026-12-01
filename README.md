@@ -18,6 +18,7 @@ Learn the entire project step by step through **27 numbered lessons**, actual so
 - [Start the complete course](docs/masterclass/README.md)
 - [Complete technical reference: architecture, technologies, security, modules and testing](docs/masterclass/TECHNICAL-GUIDE.md)
 - [Source-file map with links to the reviewed code](docs/masterclass/SOURCE-MAP.md)
+- [HTTP status codes — complete reference and Flask troubleshooting](docs/masterclass/HTTP-STATUS-CODES.md)
 
 The course is based on the reviewed November 2026 source and academic evidence. It distinguishes implemented controls from demonstrated test results and does not publish private user data.
 
