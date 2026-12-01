@@ -447,12 +447,18 @@ def build_personal_access_events(user, selected_date=None):
     """
     logs = get_user_access_logs(user.id)
     events = []
+    entries = sum(bool(log.check_in_time) for log in logs)
+    exits = sum(bool(log.check_out_time) for log in logs)
     for log in logs:
         shared = {
             "name": build_access_display_name(user),
             "username": user.username or "--",
             "user_id_code": user.user_id_code or user.username or "--",
             "access_log_id": log.id,
+            "role": user.role,
+            "access_method": log.access_method or "qr",
+            "user_check_ins": entries,
+            "user_check_outs": exits,
         }
         if log.check_in_time and (selected_date is None or log.check_in_time.date() == selected_date):
             events.append({
