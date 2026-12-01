@@ -13,8 +13,17 @@
     const outsideLabel = spanish ? "Fuera del campus" : "Outside campus";
     const entryLabel = spanish ? "Entrada" : "Check-in";
     const exitLabel = spanish ? "Salida" : "Check-out";
-    const filteredByDate = new URLSearchParams(window.location.search).has("date")
-      && Boolean(new URLSearchParams(window.location.search).get("date"));
+    const selectedDate = new URLSearchParams(window.location.search).get("date");
+    const endpoint = new URL(history.dataset.liveUrl || "/api/access-control/live", window.location.origin);
+    if (endpoint.origin !== window.location.origin) return;
+    if (selectedDate) endpoint.searchParams.set("date", selectedDate);
+    const sync = history.querySelector("[data-access-sync]");
+    const roles = spanish
+      ? { estudiante: "Estudiante", docente: "Docente", personal: "Trabajador", administrativo: "Administrador", visitante: "Visitante" }
+      : { estudiante: "Student", docente: "Teacher", personal: "Worker", administrativo: "Administrator", visitante: "Visitor" };
+    const sources = spanish
+      ? { visitor: "Pase de visitante", self_service: "Autoregistro local", manual: "Código", qr: "QR" }
+      : { visitor: "Visitor pass", self_service: "Local self-report", manual: "Manual code", qr: "QR" };
     const tbody = history.querySelector("[data-access-event-rows]");
     const tableWrap = history.querySelector("[data-access-table-wrap]");
     const empty = history.querySelector("[data-access-empty]");
@@ -50,7 +59,9 @@
     };
 
     const update = (payload) => {
-      const status = payload.status || {};
+      const status = payload.status;
+      if (!status || !["checked_in", "checked_out"].includes(status.status) ||
+          !Array.isArray(payload.events) || !payload.event_counts) throw new Error("Invalid snapshot");
       const pairs = Array.isArray(payload.records) ? payload.records : [];
       const latest = pairs[0] || {};
       setStatus(status.status === "checked_in");
@@ -67,9 +78,7 @@
         if (node) node.textContent = value || "--";
       }
 
-      // A filtered date belongs to a fixed historical query. Keep it visible,
-      // even while live status and the personal summary continue updating.
-      if (filteredByDate) return;
+      // The server applies the same date filter on every refresh.
 
       const events = Array.isArray(payload.events) ? payload.events : [];
       const counts = payload.event_counts || {};
@@ -93,7 +102,9 @@
       if (!tbody) return;
 
       const snapshot = JSON.stringify(events.map(event => [
-        event.access_log_id, event.action, event.date, event.time, event.duration
+        event.access_log_id, event.action, event.date, event.time, event.duration,
+        event.name, event.role, event.user_id_code, event.access_method, event.status,
+        event.user_check_ins, event.user_check_outs
       ]));
       if (lastSnapshot === snapshot) return;
       lastSnapshot = snapshot;
@@ -102,12 +113,15 @@
         const row = document.createElement("tr");
         appendCell(row, index + 1);
         appendCell(row, event.name || payload.name || payload.username);
+        appendCell(row, roles[event.role] || event.role);
         appendCell(row, event.user_id_code || payload.user_id_code || payload.username);
         appendCell(row, event.date);
         appendCell(row, event.time);
         appendTag(row, event.action === "check_in" ? entryLabel : exitLabel, event.action === "check_in");
+        appendCell(row, sources[event.access_method] || event.access_method);
         appendCell(row, event.duration);
         appendTag(row, event.status === "checked_in" ? insideLabel : outsideLabel, event.status === "checked_in");
+        appendCell(row, `${event.user_check_ins} / ${event.user_check_outs}`);
         fragment.appendChild(row);
       });
       tbody.replaceChildren(fragment);
@@ -117,18 +131,23 @@
       if (pending || document.hidden) return;
       pending = true;
       try {
-        const response = await fetch("/api/access-control/live", {
-          credentials: "same-origin", cache: "no-store"
+        const response = await fetch(endpoint.href, {
+          credentials: "same-origin", cache: "no-store", redirect: "error"
         });
-        if (response.ok) update(await response.json());
+        if (!response.ok || !(response.headers.get("content-type") || "").includes("application/json")) {
+          throw new Error("Unavailable");
+        }
+        update(await response.json());
+        if (sync) sync.textContent = spanish ? "Historial actualizado automáticamente" : "History updated automatically";
       } catch (_) {
-        // Keep the last successful snapshot during a temporary network error.
+        // Keep the last successful snapshot and explicitly indicate it may be stale.
+        if (sync) sync.textContent = spanish ? "No se pudo actualizar. Se muestran los últimos datos disponibles." : "Unable to refresh. Showing last available data.";
       } finally {
         pending = false;
       }
     };
     poll();
-    window.setInterval(poll, 12000);
+    window.setInterval(poll, 5000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) poll();
     });

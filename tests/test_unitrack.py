@@ -2026,6 +2026,147 @@ class UniTrackTests(unittest.TestCase):
                 self.assertIn(b"data-access-count-total>0</strong>", filtered.data)
                 self.assertIn(b'data-access-empty', filtered.data)
 
+    def test_role_live_access_after_operator_scan_and_owner_isolation(self):
+        """Official permanent QR writes appear in the correct private live history."""
+        from app.models.user_model import User
+        from app.models.access_log_model import AccessLog
+        from app.services.permanent_credential_service import permanent_credential_for_user
+        from app.utils.local_time import campus_now
+        from werkzeug.security import generate_password_hash
+
+        admin = self._signed_in_client("Admin")
+        admin_page = admin.get("/admin/access-control")
+        csrf = re.search(rb'name="csrf_token" value="([^"]+)"', admin_page.data).group(1).decode()
+        for username, role, prefix in (
+            ("ScopeStudent11", "estudiante", "/student"),
+            ("ScopeTeacher11", "docente", "/professor"),
+            ("ScopeWorker11", "personal", "/personal"),
+        ):
+            with self.subTest(role=role):
+                with self.app.app_context():
+                    person = User(username=username, email=username.lower() + "@example.test",
+                                  first_name=username, last_name="Scope", role=role,
+                                  language="es", phone="0000000000", is_active_user=True,
+                                  password_hash=generate_password_hash("TestingPassword123!"))
+                    self.db.session.add(person)
+                    self.db.session.commit()
+                    uid = person.id
+                    qr, _ = permanent_credential_for_user(person)
+                member = self._signed_in_client(username)
+                page = member.get(prefix + "/access-control")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn(b"data-live-url", page.data)
+                self.assertIn(b"data-access-sync", page.data)
+                before = member.get("/api/access-control/live").get_json()
+                self.assertEqual(before["status"]["status"], "checked_out")
+                self.assertEqual(before["events"], [])
+
+                entry = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+                self.assertEqual(entry.status_code, 200)
+                self.assertIn("Escaneo correcto".encode(), entry.data)
+                entered = member.get("/api/access-control/live")
+                self.assertEqual(entered.status_code, 200)
+                self.assertIn("no-store", entered.headers["Cache-Control"])
+                body = entered.get_json()
+                self.assertEqual(body["status"]["status"], "checked_in")
+                self.assertEqual(body["event_counts"], {"check_ins": 1, "check_outs": 0, "total": 1})
+                self.assertEqual(body["events"][0]["role"], role)
+                self.assertEqual(body["events"][0]["access_method"], "qr")
+                self.assertEqual(body["events"][0]["username"], username)
+
+                with self.app.app_context():
+                    log = self.db.session.execute(self.db.select(AccessLog).where(
+                        AccessLog.student_id == uid)).scalar_one()
+                    # Synthetic timestamp only: avoid the deliberate duplicate-scan guard.
+                    log.check_in_time = campus_now() - timedelta(seconds=10)
+                    self.db.session.commit()
+                    entry_date = log.check_in_time.strftime("%m/%d/%Y")
+
+                exit_page = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+                self.assertIn("Escaneo correcto".encode(), exit_page.data)
+                after = member.get("/api/access-control/live", query_string={"user_id": "1"}).get_json()
+                self.assertEqual(after["status"]["status"], "checked_out")
+                self.assertEqual(after["event_counts"], {"check_ins": 1, "check_outs": 1, "total": 2})
+                self.assertEqual({event["username"] for event in after["events"]}, {username})
+                self.assertEqual({event["action"] for event in after["events"]}, {"check_in", "check_out"})
+                self.assertTrue(all(event["user_check_ins"] == 1 and event["user_check_outs"] == 1
+                                    for event in after["events"]))
+                filtered = member.get("/api/access-control/live", query_string={"date": entry_date}).get_json()
+                self.assertEqual(filtered["status"]["status"], "checked_out")
+                self.assertTrue(filtered["events"])
+                self.assertTrue(all(event["date"] == entry_date for event in filtered["events"]))
+                empty = member.get("/api/access-control/live", query_string={"date": "01/01/2000"}).get_json()
+                self.assertEqual(empty["events"], [])
+                self.assertEqual(empty["status"]["status"], "checked_out")
+                self.assertTrue(empty["records"])
+                self.assertEqual(member.get("/api/access-control/live?date=invalid").status_code, 400)
+                self.assertNotEqual(member.get("/admin/access-control").status_code, 200)
+                global_history = admin.get("/admin/access-control")
+                self.assertIn(username.encode(), global_history.data)
+
+    def test_visitor_live_history_tracks_scans_and_rejects_other_passes(self):
+        """Registered visitors see only their own approved passes, never other guests."""
+        from app.models.user_model import User
+        from app.models.visitor_access_model import VisitorAccessLog
+        from app.services.visitor_access_service import issue_visitor_pass, visitor_token
+        from app.utils.local_time import campus_now
+        from werkzeug.security import generate_password_hash
+
+        with self.app.app_context():
+            operator = self.db.session.execute(self.db.select(User).where(User.username == "Admin")).scalar_one()
+            owner = User(username="ScopeVisitor11", email="scopevisitor11@example.test",
+                         first_name="ScopeVisitor11", last_name="Own", role="visitante",
+                         phone="0000000000", language="es", is_active_user=True,
+                         password_hash=generate_password_hash("TestingPassword123!"))
+            self.db.session.add(owner)
+            self.db.session.commit()
+            now = campus_now()
+            starts = (now - timedelta(minutes=2)).isoformat()
+            expires = (now + timedelta(hours=1)).isoformat()
+            permit = issue_visitor_pass(operator, "ScopeVisitor11 Own", "Scope regression",
+                                        starts, expires, linked_user=owner)
+            other = issue_visitor_pass(operator, "ScopeOtherGuest11", "Scope regression", starts, expires)
+            pid, other_id = permit.id, other.id
+            qr, other_qr = visitor_token(permit), visitor_token(other)
+
+        visitor = self._signed_in_client("ScopeVisitor11")
+        admin = self._signed_in_client("Admin")
+        csrf = re.search(rb'name="csrf_token" value="([^"]+)"',
+                         admin.get("/admin/access-control").data).group(1).decode()
+        portal = visitor.get("/credentials/visitor")
+        self.assertIn(b"data-live-campus-history", portal.data)
+        self.assertEqual(visitor.get(f"/credentials/visitor-pass/{pid}").status_code, 200)
+        self.assertEqual(visitor.get(f"/credentials/visitor-pass/{other_id}/live").status_code, 403)
+        self.assertNotEqual(self.app.test_client().get(f"/credentials/visitor-pass/{pid}/live").status_code, 200)
+        self.assertEqual(self._signed_in_client("StudentA").get("/credentials/visitor/live").status_code, 403)
+        for token in (qr, other_qr):
+            result = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": token})
+            self.assertIn("Escaneo correcto".encode(), result.data)
+        entry = visitor.get("/credentials/visitor/live").get_json()
+        self.assertEqual(entry["status"]["status"], "checked_in")
+        self.assertEqual(entry["event_counts"], {"check_ins": 1, "check_outs": 0, "total": 1})
+        self.assertEqual(entry["events"][0]["user_id_code"], f"Pase #{pid}")
+        self.assertNotIn("ScopeOtherGuest11", str(entry))
+        with self.app.app_context():
+            log = self.db.session.execute(self.db.select(VisitorAccessLog).where(
+                VisitorAccessLog.pass_id == pid)).scalar_one()
+            log.checked_in_at = campus_now() - timedelta(seconds=10)
+            self.db.session.commit()
+        result = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+        self.assertIn("Escaneo correcto".encode(), result.data)
+        after = visitor.get(f"/credentials/visitor-pass/{pid}/live")
+        self.assertEqual(after.status_code, 200)
+        self.assertIn("no-store", after.headers["Cache-Control"])
+        body = after.get_json()
+        self.assertEqual(body["status"]["status"], "checked_out")
+        self.assertEqual(body["event_counts"], {"check_ins": 1, "check_outs": 1, "total": 2})
+        self.assertEqual({event["role"] for event in body["events"]}, {"visitante"})
+        self.assertEqual({event["access_method"] for event in body["events"]}, {"visitor"})
+        self.assertEqual({event["user_id_code"] for event in body["events"]}, {f"Pase #{pid}"})
+        self.assertNotIn("ScopeOtherGuest11", str(body))
+        self.assertEqual(visitor.get(f"/credentials/visitor-pass/{other_id}").status_code, 403)
+        self.assertEqual(admin.get(f"/credentials/visitor-pass/{other_id}/live").status_code, 200)
+
     def test_professor_student_staff_pages_have_live_history_widget(self):
         for username, path in (
             ("StudentA", "/student/access-control"),

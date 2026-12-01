@@ -1,0 +1,23 @@
+<style>
+.visitor-access-summary{background:#f4f7ff;border:1px solid #dbe4f0;border-radius:18px;padding:20px;margin:18px 0;color:#081a43}
+.visitor-access-summary h2{font-size:21px;margin:0 0 12px;font-weight:850}
+.visitor-access-summary .summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+.visitor-access-summary .summary-mini{background:white;border:1px solid #d6e1ef;border-radius:12px;padding:12px;min-width:0}
+.visitor-access-summary .summary-mini-label{font-size:12px;font-weight:750;color:#475569}
+.visitor-access-summary .summary-mini-value{font-size:15px;font-weight:850;margin-top:6px;overflow-wrap:anywhere}
+.visitor-access-summary .status-badge{display:inline-block;border-radius:22px;padding:6px 12px;font-weight:800;font-size:13px}
+.visitor-access-summary .status-green{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.visitor-access-summary .status-red{background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5}
+@media print{.visitor-access-summary,.access-events-card{display:none}}
+</style>
+<section class="summary-card visitor-access-summary">
+  <h2>{{ "Mi estado de acceso" if current_language == "es" else "My campus access status" }}</h2>
+  <div class="summary-status-wrap" aria-live="polite">
+    <span class="status-badge {{ 'status-green' if current_access_status.is_inside else 'status-red' }}">{{ ("Dentro del campus" if current_access_status.is_inside else "Fuera del campus") if current_language == "es" else ("Inside campus" if current_access_status.is_inside else "Outside campus") }}</span>
+  </div>
+  <div class="summary-grid">
+    {% for label, key in [("Última fecha" if current_language == "es" else "Latest date","date"), ("Hora de entrada" if current_language == "es" else "Check-in time","check_in"), ("Hora de salida" if current_language == "es" else "Check-out time","check_out"), ("Duración" if current_language == "es" else "Duration","hours")] %}
+    <div class="summary-mini"><div class="summary-mini-label">{{ label }}</div><div class="summary-mini-value">{{ latest_record.get(key) or "--" }}</div></div>
+    {% endfor %}
+  </div>
+</section>

@@ -239,3 +239,86 @@ def review_visitor_request(request_id, admin, approve, start=None, end=None):
     except Exception:
         db.session.rollback()
         raise
+
+
+def build_visitor_access_snapshot(passes, selected_date=None):
+    """Read-only history for passes already authorized by the calling route.
+
+    Never accept a client-supplied owner ID. Match the administrator event
+    projection while keeping pass validity independent of physical presence.
+    """
+    from app.services.access_log_service import (
+        format_date_for_display, format_time_for_display, calculate_hours_text,
+        count_personal_access_events,
+    )
+
+    allowed = {item.id: item for item in passes}
+    logs = []
+    if allowed:
+        logs = db.session.execute(
+            db.select(VisitorAccessLog).where(
+                VisitorAccessLog.pass_id.in_(list(allowed))
+            ).order_by(VisitorAccessLog.checked_in_at.desc(), VisitorAccessLog.id.desc())
+        ).scalars().all()
+
+    totals = {pass_id: [0, 0] for pass_id in allowed}
+    for log in logs:
+        totals[log.pass_id][0] += 1
+        totals[log.pass_id][1] += int(log.checked_out_at is not None)
+
+    events = []
+    for log in logs:
+        item = allowed[log.pass_id]
+        entries, exits = totals[item.id]
+        shared = {
+            "name": item.full_name,
+            "user_id_code": f"Pase #{item.id}",
+            "role": "visitante",
+            "access_method": "visitor",
+            "access_log_id": log.id,
+            "user_check_ins": entries,
+            "user_check_outs": exits,
+        }
+        for action, timestamp in (("check_in", log.checked_in_at),
+                                  ("check_out", log.checked_out_at)):
+            if timestamp is None or (selected_date is not None and timestamp.date() != selected_date):
+                continue
+            events.append({
+                **shared,
+                "action": action,
+                "date": format_date_for_display(timestamp.date()),
+                "time": format_time_for_display(timestamp),
+                "duration": "--" if action == "check_in" else calculate_hours_text(
+                    log.checked_in_at, log.checked_out_at),
+                "status": "checked_in" if action == "check_in" else "checked_out",
+                "_timestamp": timestamp,
+            })
+    events.sort(key=lambda event: (event["_timestamp"], event["access_log_id"],
+                                  event["action"] == "check_out"), reverse=True)
+    for event in events:
+        event.pop("_timestamp")
+
+    opened = next((log for log in logs if log.checked_out_at is None), None)
+    latest = opened or (logs[0] if logs else None)
+    status = "checked_in" if opened else "checked_out"
+    records = []
+    if latest:
+        records.append({
+            "date": format_date_for_display(latest.checked_in_at.date()),
+            "check_in": format_time_for_display(latest.checked_in_at),
+            "check_out": format_time_for_display(latest.checked_out_at),
+            "hours": calculate_hours_text(latest.checked_in_at, latest.checked_out_at),
+        })
+    record = records[0] if records else {}
+    return {
+        "status": {
+            "status": status,
+            "is_inside": bool(opened),
+            "last_check_in": record.get("check_in", "--"),
+            "last_check_out": record.get("check_out", "--"),
+            "hours_today": record.get("hours", "--"),
+        },
+        "records": records,
+        "events": events,
+        "event_counts": count_personal_access_events(events),
+    }
