@@ -4147,6 +4147,94 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(response.headers.get("Referrer-Policy"), "no-referrer")
         self.assertIn("no-store", response.headers.get("Cache-Control", ""))
 
+    def _ut006_startup_configuration(self, *, hosted, production, secret):
+        """Exercise the actual factory up to DB initialization without touching data."""
+        import app as app_module
+        from pathlib import Path
+        from unittest.mock import patch
+
+        class ReachedDatabaseInitialization(Exception):
+            pass
+
+        captured = {}
+
+        def capture(flask_app):
+            captured["config"] = dict(flask_app.config)
+            raise ReachedDatabaseInitialization()
+
+        environment = dict(os.environ)
+        for name in ("SECRET_KEY", "UNITRACK_ENV", "RENDER_SERVICE_ID",
+                     "RENDER_EXTERNAL_HOSTNAME", "RENDER",
+                     "UNITRACK_REQUIRE_ADMIN_MFA"):
+            environment.pop(name, None)
+        if hosted:
+            environment["RENDER_SERVICE_ID"] = "synthetic-hosted-test"
+        if production:
+            environment["UNITRACK_ENV"] = "production"
+        if secret is not None:
+            environment["SECRET_KEY"] = secret
+        # Exercise an explicitly unsafe opt-out as well as a potentially
+        # stale imported configuration. The production factory must enforce
+        # the deployment policy rather than trusting these values.
+        environment["UNITRACK_REQUIRE_ADMIN_MFA"] = "false"
+
+        with tempfile.TemporaryDirectory(prefix="unitrack-ut006-") as folder:
+            with patch.dict(os.environ, environment, clear=True):
+                with patch.object(app_module, "BASE_DIR", folder):
+                    with patch.multiple(app_module.Config, IS_HOSTED=hosted,
+                                        ADMIN_MFA_REQUIRED=False,
+                                        ALLOW_LOCAL_SELF_ACCESS_SCANS=True,
+                                        REMEMBER_COOKIE_SECURE=False,
+                                        SESSION_COOKIE_SECURE=False,
+                                        DEBUG=True):
+                        with patch.object(app_module.db, "init_app", side_effect=capture):
+                            try:
+                                app_module.create_app()
+                            except ReachedDatabaseInitialization:
+                                pass
+            self.assertIn("config", captured, "Factory did not reach database initialization")
+            return captured["config"], Path(folder, ".unitrack-secret").exists()
+
+    def test_ut006_hosted_missing_secret_fails_before_database(self):
+        """Hosted startup must not silently generate a disposable local signing key."""
+        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+            self._ut006_startup_configuration(hosted=True, production=False, secret=None)
+
+    def test_ut006_hosted_weak_secret_fails_before_database(self):
+        """Hosted startup must enforce the production secret minimum."""
+        with self.assertRaisesRegex(RuntimeError, "SECRET_KEY"):
+            self._ut006_startup_configuration(hosted=True, production=False, secret="weak")
+
+    def test_ut006_hosted_requires_mfa_and_secure_policy(self):
+        """Explicit opt-out must not weaken the hosted administrator security policy."""
+        import secrets
+        key = secrets.token_urlsafe(48)
+        config, local_key_created = self._ut006_startup_configuration(
+            hosted=True, production=False, secret=key)
+        self.assertEqual(config["SECRET_KEY"], key)
+        self.assertFalse(local_key_created)
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertTrue(config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(config["REMEMBER_COOKIE_SECURE"])
+        self.assertTrue(config["ENFORCE_OPERATOR_SCANS"])
+        self.assertFalse(config["ALLOW_LOCAL_SELF_ACCESS_SCANS"])
+        self.assertFalse(config["DEBUG"])
+
+    def test_ut006_production_requires_mfa_and_secure_policy(self):
+        """Production startup must enforce the same policy outside Render."""
+        import secrets
+        key = secrets.token_urlsafe(48)
+        config, local_key_created = self._ut006_startup_configuration(
+            hosted=False, production=True, secret=key)
+        self.assertEqual(config["SECRET_KEY"], key)
+        self.assertFalse(local_key_created)
+        self.assertTrue(config["ADMIN_MFA_REQUIRED"])
+        self.assertTrue(config["SESSION_COOKIE_SECURE"])
+        self.assertTrue(config["REMEMBER_COOKIE_SECURE"])
+        self.assertTrue(config["ENFORCE_OPERATOR_SCANS"])
+        self.assertFalse(config["ALLOW_LOCAL_SELF_ACCESS_SCANS"])
+        self.assertFalse(config["DEBUG"])
+
     def test_production_rejects_weak_session_secret(self):
         from app import create_app
         previous_env = os.environ.get("UNITRACK_ENV")

@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Conditional configuration risk; deployment not inspected
+- **Status:** Source review refreshed; isolated startup reproduction prepared; deployment not inspected
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -44,3 +44,9 @@ Test hosted and production configuration with missing, weak and properly configu
 - [app/__init__.py#L60-L95](https://github.com/Peyman-mxli/unitrack/blob/eee402914b70a2b3246002a388b2021fc7eb1b6e/app/__init__.py#L60-L95)
 
 *Investigation documented in the developer's first-person voice following an AI-assisted code review and CI inspection; proposed work is not represented as completed.*
+
+## Investigation restarted — 30 November 2026
+
+At [3b03426](https://github.com/Peyman-mxli/unitrack/commit/3b034260ad3487db0de4201e2e8e8b2c3cb487d9), I re-reviewed the factory and configuration. The startup secret validation still applies only to explicit production mode, while the hosted flag is used separately for HTTPS and operator enforcement. The imported Config permits an explicit administrator MFA opt-out; the factory does not independently enforce the mandatory hosted/production policy. It also does not explicitly reset the imported remember-cookie and local self-scan flags. These are source-supported configuration risks, not verified live Render defects.
+
+I prepared four startup regression tests covering missing and short hosted secrets and hosted/production enforcement with a supplied synthetic random secret and unsafe imported configuration. The tests invoke the actual factory and intercept database initialization, using a disposable directory for any attempted local key generation. They do not access the real database, the real secret file, SMTP or Render. They explicitly simulate the detected host flag and stale/unsafe imported configuration; a fresh-process environment detection test and restart continuity verification remain to be added. The expected deployment policy is mandatory administrator MFA, secure session and remember cookies, operator-only access scanning, disabled local self-scanning and disabled debug mode. No production source has been changed and no reproduction result is claimed yet. No actual secret is inspected or rotated.

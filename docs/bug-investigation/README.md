@@ -17,7 +17,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Resolved for reproduced scenarios; local and PR CI passed; merged |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Resolved; local and PR CI passed; merged |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Resolved for reproduced scenarios; local and PR CI passed; merged |
-| [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Conditional configuration risk; deployment not inspected |
+| [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Source review refreshed; isolated startup reproduction prepared |
 | [UT-007](UT-007-dashboard-statistics.md) | Dashboard visitor counts and cross-midnight exits | Medium | Confirmed query behavior; UI regression pending |
 | [UT-008](UT-008-password-history-performance.md) | Redundant password-history verification | Medium | Confirmed duplicated code path; performance not measured |
 | [UT-009](UT-009-timezone-dst.md) | Timezone-naive campus timestamps | Medium | Confirmed implementation; transition regression pending |
