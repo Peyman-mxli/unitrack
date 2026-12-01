@@ -1988,7 +1988,8 @@ def admin_access_control_scanner():
         return _reject_non_admin()
 
     qr_text_value = ""
-    scan_result = None
+    from app.services.scan_browser_flow import redirect_after_scan, take_scan_feedback
+    scan_result = take_scan_feedback() if request.method == "GET" else None
 
     if request.method == "POST":
         qr_text_value = str(request.form.get("qr_text", "")).strip()
@@ -2017,6 +2018,7 @@ def admin_access_control_scanner():
             "check_out_time": response_data.get("check_out_time", ""),
             "status_code": status_code,
         }
+        return redirect_after_scan(scan_result)
 
     return render_template(
         "admin_qr_scanner.html",
