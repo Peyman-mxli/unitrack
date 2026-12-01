@@ -312,6 +312,53 @@ class UniTrackTests(unittest.TestCase):
         self.assertIn("Si los datos coinciden".encode(), matches.data)
         self.assertIn("Si los datos coinciden".encode(), absent.data)
 
+    def test_production_recovery_uses_https_mail_and_preserves_generic_response(self):
+        """Only matching active accounts receive the real signed recovery link."""
+        import json
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+
+        client = self.app.test_client()
+        client.environ_base["REMOTE_ADDR"] = "192.0.2.219"
+        page = client.get("/auth/forgot-password")
+        csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+        form = {"email": "studenta@example.test", "phone": "0000000000", "csrf_token": csrf}
+
+        with patch.dict(os.environ, {
+            "UNITRACK_MAIL_TRANSPORT": "brevo",
+            "UNITRACK_BREVO_API_KEY": "offline-fixture-key",
+        }), patch.dict(self.app.config, {
+            "MAIL_DEFAULT_SENDER": "sender@example.test",
+            "APP_BASE_URL": "https://unitrack.example.test",
+        }), patch("app.services.brevo_email_transport.HTTPSConnection") as https:
+            connection = https.return_value
+            response = connection.getresponse.return_value.__enter__.return_value
+            response.status = 201
+            response.read.return_value = b'{"messageId":"fixture-id"}'
+            matched = client.post("/auth/forgot-password", data=form)
+            self.assertEqual(matched.status_code, 200)
+            connection.request.assert_called_once()
+            payload = json.loads(connection.request.call_args.kwargs["body"])
+            self.assertEqual(payload["to"], [{"email": form["email"]}])
+            links = [line.strip() for line in payload["textContent"].splitlines()
+                     if line.startswith("https://unitrack.example.test/auth/reset-password?token=")]
+            self.assertEqual(len(links), 1)
+            reset = urlsplit(links[0])
+            self.assertEqual(client.get(reset.path + "?" + reset.query).status_code, 200)
+
+            wrong = client.post("/auth/forgot-password", data={**form, "phone": "9999999999"})
+            unknown = client.post("/auth/forgot-password", data={**form, "email": "unknown@example.test"})
+            self.assertEqual(connection.request.call_count, 1)
+            response.status = 503
+            failed = client.post("/auth/forgot-password", data=form)
+            self.assertEqual(connection.request.call_count, 2)
+            for result in (matched, wrong, unknown, failed):
+                self.assertEqual(result.status_code, 200)
+                self.assertIn("Si los datos coinciden".encode(), result.data)
+                self.assertNotIn(b"fixture-id", result.data)
+                self.assertNotIn(b"offline-fixture-key", result.data)
+                self.assertNotIn(b"Email provider rejected", result.data)
+
     def test_five_failures_email_approval_and_five_fresh_attempts(self):
         """Five bad guesses lock across aliases; GET cannot consume approval."""
         from unittest.mock import patch

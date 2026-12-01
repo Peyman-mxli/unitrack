@@ -33,6 +33,7 @@ Later we can still upgrade this service with:
 - notification emails
 """
 
+import os
 import smtplib
 import ssl
 from email.message import EmailMessage
@@ -60,12 +61,23 @@ def get_app_base_url():
 
 def send_email(to_email, subject, body):
     """
-    Send a real email using SMTP settings from config.py.
+    Send a real email using the explicitly configured transport.
 
     Teaching idea:
     We read all mail settings from Flask config,
     so the service stays flexible and professional.
     """
+
+    transport = os.environ.get("UNITRACK_MAIL_TRANSPORT", "smtp").strip().lower()
+    if transport == "brevo":
+        from app.services.brevo_email_transport import send_brevo_email
+        return send_brevo_email(
+            api_key=os.environ.get("UNITRACK_BREVO_API_KEY"),
+            sender=current_app.config.get("MAIL_DEFAULT_SENDER"),
+            recipient=to_email, subject=subject, body=body,
+        )
+    if transport != "smtp":
+        raise ValueError("Unsupported UniTrack email transport")
 
     mail_server = current_app.config.get("MAIL_SERVER")
     mail_port = current_app.config.get("MAIL_PORT")
