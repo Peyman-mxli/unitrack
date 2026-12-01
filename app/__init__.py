@@ -1071,7 +1071,7 @@ def create_app():
         events = build_personal_access_events(current_user, selected_date=selected_date)
         response = jsonify({
             "status": get_user_current_access_status(current_user.id),
-            "records": build_access_table_rows(current_user)[:1],
+            "records": build_access_table_rows(current_user)[:50],
             "events": events,
             "event_counts": count_personal_access_events(events),
             "name": f"{current_user.first_name} {current_user.last_name}".strip(),
