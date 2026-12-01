@@ -886,3 +886,18 @@ The reported summary establishes seven passing suites, not a combined count of i
 ### Step 31 — Fresh migration backup preparation
 
 I added scripts/create_fresh_migration_backup.py ([77dbb29](https://github.com/Peyman-mxli/unitrack/commit/77dbb293583fdd9f3c60d751b2dbb5f05c6c2f48)) to create a new private recovery directory while the local application and all other writers are stopped. It uses the SQLite backup API with a read-only source connection, integrity and foreign-key checks, active-administrator and table/row inventories, byte-for-byte key and photo preservation, source data_version checks, validated unique JPEG reference mappings, and a second non-overwriting backup copy. It reports only aggregate counts and local recovery paths. The script requires the operator to confirm quiescence; it does not independently prove all writers are stopped. It has not yet been run. No cloud transfer or deployment is authorized by this backup step. Keep all recovery files private, including unreferenced photos and earlier backups. Before any actual transfer, reconcile credential exposure, confirm the intended authoritative source and destination, and explicitly approve the cutover.
+
+### Step 31.2 — Fresh verified migration snapshot — PASS
+
+I stopped the local application writers and ran scripts/create_fresh_migration_backup.py. The new private recovery snapshot is dated 2026-12-01 05:50 local time (recovery tag 20261201-055009-3d27589d). The previous verified snapshot contained 144 records; this new snapshot contains 146. I preserved both snapshots rather than overwriting either.
+
+```text
+PASS: verified SQLite integrity and zero foreign key violations
+PASS: tables: 30 ; records: 146 ; users: 6 ; active administrators: 2
+PASS: original key and all private photographs preserved
+Private photo files: 13 ; referenced: 8 ; unreferenced retained: 5
+Referenced photograph bytes: 71463
+Fresh private migration backup: PASS
+```
+
+I updated the local recovery rehearsal to accept an explicit verified expected row count while retaining 144 as the historical default ([3d5dd8c](https://github.com/Peyman-mxli/unitrack/commit/3d5dd8c6aa00290730bb2fd40a76a7aec28c51ee)). The fresh 146-record snapshot still needs typed-value and sequence verification on a new isolated local PostgreSQL target. The photo inventory remains 13 files with 8 references, so the existing read-only photograph planning script can validate this snapshot without modification. All original files and prior local copies are retained. No real data has been transferred to Supabase and no Render deployment has occurred. Actual transfer requires separate explicit approval; application writes must remain stopped, and any exposed runtime credential must be replaced before transferring real personal data.
