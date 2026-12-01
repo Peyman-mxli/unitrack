@@ -906,6 +906,31 @@ def _build_scan_success_response(user, action, log_object, *, self_service=False
     return response_data
 
 
+def process_member_operator_scan(qr_text):
+    """Own permanent QR is personal; scanning others retains operator policy."""
+    from app.services.permanent_credential_service import is_permanent_credential, resolve_permanent_credential
+    from app.services.access_log_service import record_member_self_scan
+    if current_user.role in {"docente", "personal"} and current_app.config.get("ENFORCE_OPERATOR_SCANS", False):
+        try:
+            if is_permanent_credential(qr_text):
+                owner, _ = resolve_permanent_credential(qr_text)
+                if owner.id == current_user.id:
+                    action, log = record_member_self_scan(current_user, qr_text)
+                    result = _build_scan_success_response(current_user, action, log, self_service=True)
+                    result["message"] = ("Entrada registrada como autoregistro; no verificada en la puerta."
+                                         if action == "check_in" else
+                                         "Salida registrada como autoregistro; no verificada en la puerta.")
+                    return result, 200
+        except ValueError as exc:
+            db.session.rollback()
+            return {"success": False, "message": str(exc)}, 403
+        except Exception:
+            db.session.rollback()
+            current_app.logger.error("Member scan could not be recorded")
+            return {"success": False, "message": "No se pudo registrar el movimiento."}, 500
+    return process_access_scan_qr_text(qr_text)
+
+
 def process_access_scan_qr_text(qr_text, *, allow_student_self_scan=False):
     """
     Central scan processor used by:
