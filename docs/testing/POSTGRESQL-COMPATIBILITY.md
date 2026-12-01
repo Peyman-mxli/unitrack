@@ -318,3 +318,24 @@ The two post-fix suites report 218 successful test executions with no failures; 
 I consider the missing private cache directive defect resolved and verified for the tested development paths. The corrected dynamic-response policy, strengthened profile/legacy/visitor photo regression assertions and before/after recovery evidence are recorded above. This does not claim a production deployment or exhaustive verification of every real photograph.
 
 Next: complete the local recovery photograph reference/content audit and remaining real photograph-serving checks. Physical authenticator enrollment on the original accounts, hosted record/key reconciliation, private Supabase storage, fresh cutover backup, database least-privilege checks and production deployment remain pending. Do not merge UT-006 or this development branch, change hosted configuration, or delete any recovery material or rehearsal databases.
+
+### Full local recovery photograph verification — PASS, December 1, 2026
+
+I ran `scripts/verify_recovery_photos.py` from the synchronized development branch, using the verified private recovery database as the template for a separate local application clone. Actual sanitized terminal evidence:
+
+```text
+PASS: 13 recovered photograph files match local originals and decode
+Private photo test clone: unitrack_pg_photocheck_855ac3378c99699d
+PASS: eight migrated references resolve; profile: 6 ; visitor: 2 ; distinct files: 8
+Unreferenced recovery files retained: 5
+PASS: profile photo route; served: 6 ; ineligible blocked: 0
+PASS: visitor photos served to verified admin: 2 ; eligible linked non-admin: 0 ; ineligible linked blocked: 0
+PASS: anonymous, pre-MFA administrator and unrelated non-admin requests denied
+PASS: all recovery photograph files unchanged
+Local recovery photograph verification: PASS
+Authorization used constructed test sessions; physical authenticator enrollment remains separate.
+```
+
+I verified all 13 backed-up images against the original local files and checked decoding, all eight migrated references, six profile responses, two administrator-authorized visitor responses, private cache directives and applicable access denials. The five unreferenced files were preserved, not deleted or assumed unnecessary. The test used constructed sessions on a separate private clone, so it did not exercise password authentication or physical authenticator enrollment; these are distinct from the previously successful actual application login and automated MFA rehearsal. No eligible linked non-admin visitor or ineligible account with a referenced profile photo was present in the snapshot, so those specific branches were not exercised with actual restored records. Synthetic regression evidence remains separately documented.
+
+The local recovery data transfer, credential verification, restored application rehearsal, photograph checks and post-fix regression suites are successful within the tested scope. Before cutover I must reconcile the local and hosted keys and records without changing either, confirm how the hosted database and photographs can be inventoried and backed up, then implement and verify private cloud storage with synthetic fixtures. Physical authenticator enrollment, fresh consistent cutover backup, least-privilege verification and production approval remain pending. No production migration, deployment, branch merge or private data upload was performed.
