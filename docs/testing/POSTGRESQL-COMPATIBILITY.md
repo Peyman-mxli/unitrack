@@ -552,3 +552,27 @@ OK
 ```
 
 All eight configuration tests passed. The helper supports local (default), supabase-read (cloud reads only) and supabase (cloud reads and writes). Cloud mode rejects invalid/missing secrets and debug mode, and does not put credentials into Flask config. These offline tests do not prove network or application-factory behavior. Next: execute a live synthetic application rehearsal from a clean detached worktree, with a temporary SQLite database, generated accounts and images, and a privately entered dedicated project secret. Track and delete only confirmed synthetic objects, and leave uncertain objects for review. No production activation or real photograph migration is authorized.
+
+### Live Flask private Storage application rehearsal — PASS
+
+I synchronized [3b7972a](https://github.com/Peyman-mxli/unitrack/commit/3b7972a72ba0d1bad07d77f669be74802707cb31) and ran `scripts/rehearse_cloud_photo_application.py` from a clean detached worktree. I entered the dedicated project secret privately. The script used the actual Flask factory, a temporary SQLite database, generated accounts and synthetic JPEGs; the transport made real HTTPS requests to the private bucket.
+
+```text
+Bucket lookup: HTTP 200
+Bucket inventory: HTTP 200
+Bucket inventory: HTTP 200
+PASS: private empty bucket verified
+PASS: actual Flask startup and isolated synthetic database
+PASS: student upload, persisted reference and authorized photo routes
+PASS: visitor upload, replacement and prior-object retention
+Direct public URL: HTTP 400
+PASS: anonymous, unrelated and pre-MFA access denied; no local fallback
+Bucket inventory: HTTP 200
+Bucket inventory: HTTP 200
+PASS: all confirmed synthetic objects deleted; bucket empty
+Live Flask private Storage rehearsal: PASS
+```
+
+The supplied output verifies live student upload and authorized account/credential reads, administrator visitor creation/replacement, exact bytes and private cache policy, prior-object retention and the tested unauthorized access denials. Direct public URL returned HTTP 400 as observed, not a universal expected authorization status. The rehearsal used SQLite and actual cloud Storage, not the live PostgreSQL service. Three confirmed synthetic objects were cleaned through the API and the bucket inventory was empty. The final process exit code was not separately supplied. No real user records or photographs were transferred.
+
+Before actual migration, rerun the saved read-only whole-bucket audit in Supabase to independently confirm zero objects and recheck bucket restrictions. Then prepare an offline photograph migration inventory and synthetic rehearsal, including preservation of unreferenced files, exact bytes, safe reference mapping and rollback/reconciliation. Database least-privilege and cloud database migration remain separate gates. Do not activate Render, merge the development branch or transfer private data without explicit cutover authorization.
