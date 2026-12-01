@@ -926,3 +926,18 @@ Photograph migration inventory: PASS (read-only; no uploads)
 ```
 
 I parameterized the verified expected record count in the credential continuity ([aca6a44](https://github.com/Peyman-mxli/unitrack/commit/aca6a4482ffea53f4fb9c41e54d8dac157274fac)), application login/MFA ([398bd6a](https://github.com/Peyman-mxli/unitrack/commit/398bd6a77e6a71598c396b9bb2613412ee704545)) and photograph-serving ([de95c3e](https://github.com/Peyman-mxli/unitrack/commit/de95c3e0610ee414a32ad5286d99c90909dcf66b)) rehearsal scripts, keeping the original historical default of 144. The fresh snapshot requires explicit --expected-rows 146. The updated checks have not yet been executed. The physical authenticator cannot be verified for an administrator without enabled MFA. No real data has been sent to Supabase, and Render remains unchanged.
+
+### Step 33 — Fresh recovery credential continuity
+
+I executed the read-only credential check against unitrack_pg_recovery_40ced4fd6489c47c with the fresh 146-record snapshot and preserved local application key. I privately entered my existing administrator credentials.
+
+```text
+PASS: preserved local key matches recovery copy
+PASS: isolated read-only target, 146 records, six users, two administrators
+PASS: restored MFA secrets decrypt and generate valid-format TOTP; records: 1 ; enabled: 0
+PASS: permanent QR/code continuity; active: 6 ; inactive rejected: 0
+PASS: existing administrator password matches restored hash
+PENDING: selected administrator has no enabled MFA; no authenticator proof
+```
+
+The password, QR and encryption continuity checks passed. The script intentionally returned a pending status for physical authenticator verification because MFA is not enabled for the selected administrator. This is not a complete MFA authentication pass. The next isolated application-clone rehearsal exercises real browser login, mandatory MFA enrollment, replay protection, a fresh MFA challenge and private photo serving without modifying the recovery target. No real cloud transfer or Render deployment has occurred.
