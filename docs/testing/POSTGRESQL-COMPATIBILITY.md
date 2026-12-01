@@ -365,3 +365,9 @@ I could not confirm whether the live Render installation contains unique importa
 The next recovery action is to ask Render Support whether a supported read-only inventory or secure export of the existing ephemeral SQLite database and private uploads is possible without modifying, upgrading, restarting or redeploying the service. Render's published [filesystem](https://render.com/docs/disks) and [SSH](https://render.com/docs/ssh) limitations mean that recovery cannot be guaranteed. No support request or hosted export has yet been completed as part of this checkpoint.
 
 Independent synthetic private-storage development and tests may proceed on the unmerged development branch, without real hosted data or production changes. The production cutover remains blocked until hosted recovery possibilities and data ownership are reviewed and an explicit migration decision is made.
+
+### Source-of-truth clarification — December 1, 2026
+
+After reconsidering the hosted installation, I confirmed from my recollection that there are no important additional records on Render and declined to pursue the support-assisted recovery request. I designate the verified local UniTrack database as the proposed authoritative migration source. This is my assessment of data ownership, not a direct inspection or proof that the hosted SQLite database is empty. The hosted inventory remains unverified.
+
+Proceed with private storage implementation and synthetic verification on the development branch. Preserve the local database, recovery files, keys and rehearsal databases. Before production cutover, obtain a fresh consistent local backup, review the difference between the local and hosted signing keys, validate the dedicated cloud database and storage configuration, and obtain explicit approval for the live migration. No hosted records, environment variables, deployments or keys were changed.
