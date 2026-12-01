@@ -4290,6 +4290,98 @@ class UniTrackTests(unittest.TestCase):
             ).scalar_one()
             self.assertEqual(count_before, count_after)
 
+    def test_hosted_student_own_permanent_qr_records_separate_self_report(self):
+        """Production camera submissions record only personal, unverified movements."""
+        from app.models.user_model import User
+        from app.models.access_log_model import AccessLog
+        from app.services.permanent_credential_service import permanent_credential_for_user
+        from app.services.access_log_service import get_all_active_access_logs, get_user_current_access_status
+        from app.utils.local_time import campus_now
+        from werkzeug.security import generate_password_hash
+
+        with self.app.app_context():
+            person = User(username="SelfReport11", email="selfreport11@example.test",
+                          first_name="SelfReport11", last_name="Regression", role="estudiante",
+                          phone="0000000000", language="es", is_active_user=True,
+                          password_hash=generate_password_hash("TestingPassword123!"))
+            self.db.session.add(person)
+            self.db.session.commit()
+            uid = person.id
+            qr, backup = permanent_credential_for_user(person)
+            other = self.db.session.execute(self.db.select(User).where(User.username == "TeacherA")).scalar_one()
+            other_qr, _ = permanent_credential_for_user(other)
+
+        student = self._signed_in_client("SelfReport11")
+        admin = self._signed_in_client("Admin")
+        old_local = self.app.config.get("ALLOW_LOCAL_SELF_ACCESS_SCANS")
+        old_enforce = self.app.config.get("ENFORCE_OPERATOR_SCANS")
+        self.app.config.update(ALLOW_LOCAL_SELF_ACCESS_SCANS=False, ENFORCE_OPERATOR_SCANS=True)
+        try:
+            page = student.get("/student/access-control")
+            self.assertEqual(page.status_code, 200)
+            self.assertIn(b"Registrar mi movimiento", page.data)
+            csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
+            admin_csrf = re.search(rb'name="csrf_token" value="([^"]+)"',
+                admin.get("/admin/access-control").data).group(1).decode()
+
+            rejected = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": other_qr})
+            self.assertIn("Escaneo rechazado".encode(), rejected.data)
+            self.assertEqual(student.get("/api/access-control/live").get_json()["events"], [])
+
+            first = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": qr})
+            self.assertIn("Entrada registrada".encode(), first.data)
+            self.assertIn("Dentro (autoregistro)".encode(), first.data)
+            body = student.get("/api/access-control/live").get_json()
+            self.assertEqual(body["event_counts"], {"check_ins": 1, "check_outs": 0, "total": 1})
+            self.assertEqual(body["status"]["status"], "checked_out")
+            self.assertEqual(body["self_report_status"]["status"], "checked_in")
+            self.assertEqual(body["events"][0]["access_method"], "self_report")
+            with self.app.app_context():
+                self.assertNotIn(uid, {log.student_id for log in get_all_active_access_logs()})
+                self.assertEqual(get_user_current_access_status(uid)["status"], "checked_out")
+
+            rapid = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": qr})
+            self.assertIn("Escaneo rechazado".encode(), rapid.data)
+            self.assertEqual(student.get("/api/access-control/live").get_json()["event_counts"]["total"], 1)
+
+            # An official scan must open its own separate visit, not close the
+            # self-reported one. Self-report checkout must not close that visit.
+            gate = admin.post("/admin/access-control", data={"csrf_token": admin_csrf, "qr_text": qr})
+            self.assertIn("Escaneo correcto".encode(), gate.data)
+            with self.app.app_context():
+                report = self.db.session.execute(self.db.select(AccessLog).where(
+                    AccessLog.student_id == uid, AccessLog.access_method == "self_report")).scalar_one()
+                official = self.db.session.execute(self.db.select(AccessLog).where(
+                    AccessLog.student_id == uid, AccessLog.access_method == "qr")).scalar_one()
+                self.assertIsNone(report.check_out_time)
+                self.assertIsNone(official.check_out_time)
+                report.check_in_time = campus_now() - timedelta(seconds=10)
+                self.db.session.commit()
+
+            second = student.post("/student/access-control", data={"csrf_token": csrf, "pass_code": backup})
+            self.assertIn("Salida registrada".encode(), second.data)
+            body = student.get("/api/access-control/live").get_json()
+            self.assertEqual(body["event_counts"], {"check_ins": 2, "check_outs": 1, "total": 3})
+            self.assertEqual(body["self_report_status"]["status"], "checked_out")
+            self.assertEqual(body["status"]["status"], "checked_in")
+            self.assertEqual({event["username"] for event in body["events"]}, {"SelfReport11"})
+            self.assertIn("Autoregistro no verificado".encode(), admin.get("/admin/access-control").data)
+            with self.app.app_context():
+                official = self.db.session.execute(self.db.select(AccessLog).where(
+                    AccessLog.student_id == uid, AccessLog.access_method == "qr")).scalar_one()
+                self.assertIsNone(official.check_out_time)
+                official.check_in_time = campus_now() - timedelta(seconds=10)
+                self.db.session.commit()
+
+            exit_gate = admin.post("/admin/access-control", data={"csrf_token": admin_csrf, "qr_text": qr})
+            self.assertIn("Escaneo correcto".encode(), exit_gate.data)
+            self.assertEqual(student.get("/api/access-control/live").get_json()["event_counts"],
+                             {"check_ins": 2, "check_outs": 2, "total": 4})
+            self.assertEqual(student.post("/student/access-control/check-in", data={"csrf_token": csrf}).status_code, 403)
+            self.assertNotEqual(student.get("/admin/access-control").status_code, 200)
+        finally:
+            self.app.config.update(ALLOW_LOCAL_SELF_ACCESS_SCANS=old_local, ENFORCE_OPERATOR_SCANS=old_enforce)
+
     def test_student_cannot_self_check_in_or_out(self):
         from app.models.access_log_model import AccessLog
         client = self._signed_in_client("StudentA")
