@@ -656,3 +656,20 @@ I reran the existing read-only UT-024 - Private Bucket Configuration Audit after
 ## Step 28 — Dedicated cloud PostgreSQL preparation
 
 Begin with a read-only inventory of the dedicated UniTrack project: PostgreSQL version, application/public schemas, existing relations, role attributes and effective grants. Flask remains the application authentication and authorization authority. Use separate schema ownership/migration privileges and least-privilege runtime access; keep application tables outside exposed Data API schemas, with explicit access restrictions. Verify the actual project identity and current configuration before creating any roles or tables. No real data transfer, Render change, or production cutover is authorized by this audit.
+
+### Dedicated cloud PostgreSQL baseline inventory — PASS
+
+I ran the read-only saved snippet UT-028 - PostgreSQL Baseline Security Audit in the dedicated UniTrack project.
+
+| Field | Observed value |
+|---|---|
+| Database | postgres |
+| Connected role | postgres |
+| PostgreSQL version | 17.12 |
+| Public tables | 0 |
+| UniTrack tables | 0 |
+| UniTrack schema exists | false |
+| UniTrack-prefixed roles | 0 |
+| Public schema owner | pg_database_owner |
+
+The reported PostgreSQL version matches the local test engine. This confirms that the public schema has no ordinary tables reported by pg_tables, and that the intended UniTrack schema and roles do not yet exist. It does not establish that all other schemas or object types are empty, nor does it prove least-privilege access. Next: read-only effective privilege and role-attribute audit of the existing administrative and API roles, before creating any application schema or database role. No database changes or real data migration have been made.
