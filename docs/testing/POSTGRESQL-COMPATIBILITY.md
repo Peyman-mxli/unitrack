@@ -712,3 +712,22 @@ I executed the read-only UT-028 - Private Schema Security Verification audit. Th
 | unitrack_runtime | false | false | false | false | false | false | true | false |
 
 The two dedicated roles and private schema exist with the intended direct/effective schema permissions. This does not by itself establish role membership isolation, future table grants, runtime DML permissions, RLS policy behavior or the actual login connection path. Next: audit role membership and effective database/schema creation privileges before granting access to application tables. Keep both new roles NOLOGIN pending credential provisioning. No production migration or real data transfer has occurred.
+
+### Role isolation and privilege escalation audit — PASS
+
+I executed the saved read-only UT-028 - Role Isolation and Escalation Audit. The supplied results were:
+
+| Check | Observed |
+|---|---|
+| runtime_owner_member | false |
+| runtime_can_set_owner | false |
+| runtime_admin_member | false |
+| runtime_service_member | false |
+| admin_can_set_owner | true |
+| admin_inherits_owner | false |
+| runtime_database_create | false |
+| runtime_public_create | false |
+
+All eight checks matched the intended role separation. The runtime role has no tested membership in the administrative roles and cannot create schemas or objects in public. The administrator can explicitly SET ROLE to the owner without inheriting its permissions automatically. This is a catalog-level audit, not a complete proof of every possible privilege path or authenticated runtime behavior.
+
+Next: configure owner-specific default table and sequence grants in the private unitrack schema; revoke global and schema-specific default privileges for unintended API grantees as appropriate, with no changes to existing managed Supabase roles or objects. Verify effective grants using a transactional synthetic table and sequence probe before creating the application schema objects. Runtime login remains disabled pending private credential provisioning. No real data has been transferred.
