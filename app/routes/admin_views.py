@@ -1876,7 +1876,8 @@ def admin_access_control():
     if not _is_admin_user():
         return _reject_non_admin()
 
-    scan_result = None
+    from app.services.scan_browser_flow import redirect_after_scan, take_scan_feedback
+    scan_result = take_scan_feedback() if request.method == "GET" else None
     if request.method == "POST":
         qr_text = str(request.form.get("pass_code") or request.form.get("qr_text") or "").strip()
         response_data, status_code = process_global_access_scan_qr_text(qr_text)
@@ -1897,6 +1898,7 @@ def admin_access_control():
             "check_out_time": response_data.get("check_out_time", ""),
             "status_code": status_code,
         }
+        return redirect_after_scan(scan_result)
 
     selected_date = str(request.args.get("date", "")).strip()
     access_message = str(request.args.get("success", "")).strip()
@@ -1986,7 +1988,8 @@ def admin_access_control_scanner():
         return _reject_non_admin()
 
     qr_text_value = ""
-    scan_result = None
+    from app.services.scan_browser_flow import redirect_after_scan, take_scan_feedback
+    scan_result = take_scan_feedback() if request.method == "GET" else None
 
     if request.method == "POST":
         qr_text_value = str(request.form.get("qr_text", "")).strip()
@@ -2015,6 +2018,7 @@ def admin_access_control_scanner():
             "check_out_time": response_data.get("check_out_time", ""),
             "status_code": status_code,
         }
+        return redirect_after_scan(scan_result)
 
     return render_template(
         "admin_qr_scanner.html",

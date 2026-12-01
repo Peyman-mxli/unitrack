@@ -282,7 +282,8 @@ def access_control_page():
     language = _current_language()
     role_label = "Personal" if language == "es" else "Staff"
 
-    scan_result = None
+    from app.services.scan_browser_flow import redirect_after_scan, take_scan_feedback
+    scan_result = take_scan_feedback() if request.method == "GET" else None
     if request.method == "POST":
         qr_text = (request.form.get("pass_code") or request.form.get("qr_text") or "").strip()
         from app.routes.student_views import process_member_operator_scan
@@ -297,6 +298,7 @@ def access_control_page():
             "check_out_time": data.get("check_out_time", ""),
             "status_code": status_code,
         }
+        return redirect_after_scan(scan_result)
 
     status = get_user_current_access_status(current_user.id)
     records = build_access_table_rows(current_user)
