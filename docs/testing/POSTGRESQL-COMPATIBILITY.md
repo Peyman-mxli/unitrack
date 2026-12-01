@@ -281,3 +281,19 @@ Physical authenticator enrollment and other user/visitor photograph serving rema
 All six reported checks passed, including the previously failed private photograph cache-policy assertion. I verified the corrected policy through the actual authenticated application response, not only through source inspection. The photo-byte comparison, anonymous access denial, and automated MFA gates passed again. This verifies the fix for the tested restored account; strengthened synthetic profile, legacy profile and visitor photograph regression assertions still need execution before closing the defect. The previous 108/108 PostgreSQL and 110/110 SQLite results predate the cache-policy change.
 
 Next: rerun the broad PostgreSQL suite in a clean disposable worktree with synthetic data, followed by the SQLite regression suite. Retain all existing databases, recovery files and clones. Physical authenticator enrollment, other real user/visitor photo serving, private cloud storage, hosted key/record reconciliation and production cutover remain pending. No production changes or branch merges were made.
+
+### Post-fix broad PostgreSQL regression — PASS, December 1, 2026
+
+After the successful recovery application rerun, I executed the broad PostgreSQL regression suite in a separate synthetic test environment. The supplied terminal summary was:
+
+```text
+----------------------------------------------------------------------
+Ran 108 tests in 78.467s
+
+OK
+Synthetic database retained for inspection: unitrack_pg_regression_23c1f03a3c4f6623
+```
+
+The post-fix suite reported 108/108 successful tests, compared with 108/108 in 78.400 seconds before the cache-policy change. The run used the existing broad PostgreSQL procedure, which includes the strengthened profile, legacy profile and visitor photograph assertions and excludes the two SQLite-specific database-health tests. The exact local HEAD and per-test log were not included in the supplied summary; I record the actual aggregate output without inventing them. No unexpected regression was reported.
+
+The remaining regression gate is the full SQLite suite (110 existing tests) in a separate clean worktree with synthetic fixtures. Preserve the working installation and all existing recovery databases. The local recovery rehearsal is successful for the exercised application paths, but physical authenticator enrollment, other real photo-serving paths, hosted key and record reconciliation, private cloud storage, and production deployment remain separate tasks.
