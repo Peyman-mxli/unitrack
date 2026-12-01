@@ -1747,7 +1747,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertIsNotNone(csrf)
         form = {"csrf_token": csrf.group(1).decode("utf-8"), "qr_text": signed_qr}
 
-        first = admin.post("/admin/access-control", data=form)
+        first = admin.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertEqual(first.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
         with self.app.app_context():
@@ -1762,7 +1762,7 @@ class UniTrackTests(unittest.TestCase):
             pair.checked_in_at -= timedelta(seconds=30)
             self.db.session.commit()
 
-        second = admin.post("/admin/access-control", data=form)
+        second = admin.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertEqual(second.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), second.data)
         self.assertIn("Salida".encode("utf-8"), second.data)
@@ -1786,7 +1786,7 @@ class UniTrackTests(unittest.TestCase):
         # History row shows both entry and exit, not just an open check-in.
         self.assertIn(logs[0].check_out_time.strftime("%I:%M %p").encode(), history.data)
 
-        third = admin.post("/admin/access-control", data=form)
+        third = admin.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertEqual(third.status_code, 200)
         self.assertIn("Escaneo rechazado".encode("utf-8"), third.data)
         with self.app.app_context():
@@ -1812,7 +1812,7 @@ class UniTrackTests(unittest.TestCase):
         admin = self._signed_in_client("Admin")
         page = admin.get("/admin/access-control")
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
-        response = admin.post("/admin/access-control", data={
+        response = admin.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": csrf.group(1).decode("utf-8"),
             "qr_text": new_qr,
         })
@@ -1852,7 +1852,7 @@ class UniTrackTests(unittest.TestCase):
             "csrf_token": csrf.group(1).decode("utf-8"),
             "qr_text": qr,
         }
-        first = admin.post("/admin/access-control", data=payload)
+        first = admin.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
         with self.app.app_context():
             pair = self.db.session.execute(
@@ -1865,7 +1865,7 @@ class UniTrackTests(unittest.TestCase):
             credential = self.db.session.get(ScanToken, pair.scan_token_id)
             credential.expires_at = datetime.utcnow() - timedelta(hours=1)
             self.db.session.commit()
-        second = admin.post("/admin/access-control", data=payload)
+        second = admin.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertIn("Escaneo correcto".encode("utf-8"), second.data)
         with self.app.app_context():
             log = self.db.session.execute(self.db.select(AccessLog).where(
@@ -1899,7 +1899,7 @@ class UniTrackTests(unittest.TestCase):
         page = admin.get("/admin/access-control")
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
         form = {"csrf_token": csrf.group(1).decode(), "qr_text": qr}
-        first = admin.post("/admin/access-control", data=form)
+        first = admin.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertIn("Escaneo correcto".encode(), first.data)
         with self.app.app_context():
             pair = self.db.session.execute(self.db.select(AccessScanPair).where(
@@ -1927,7 +1927,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(before.get_json()["status"]["status"], "checked_in")
         self.assertEqual(before.get_json()["records"][0]["check_out"], "--")
 
-        second = admin.post("/admin/access-control", data=form)
+        second = admin.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertIn("Escaneo correcto".encode(), second.data)
         after = teacher.get("/api/access-control/live")
         self.assertEqual(after.status_code, 200)
@@ -2061,7 +2061,7 @@ class UniTrackTests(unittest.TestCase):
                 self.assertEqual(before["status"]["status"], "checked_out")
                 self.assertEqual(before["events"], [])
 
-                entry = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+                entry = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
                 self.assertEqual(entry.status_code, 200)
                 self.assertIn("Escaneo correcto".encode(), entry.data)
                 entered = member.get("/api/access-control/live")
@@ -2082,7 +2082,7 @@ class UniTrackTests(unittest.TestCase):
                     self.db.session.commit()
                     entry_date = log.check_in_time.strftime("%m/%d/%Y")
 
-                exit_page = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+                exit_page = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
                 self.assertIn("Escaneo correcto".encode(), exit_page.data)
                 after = member.get("/api/access-control/live", query_string={"user_id": "1"}).get_json()
                 self.assertEqual(after["status"]["status"], "checked_out")
@@ -2140,7 +2140,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertNotEqual(self.app.test_client().get(f"/credentials/visitor-pass/{pid}/live").status_code, 200)
         self.assertEqual(self._signed_in_client("StudentA").get("/credentials/visitor/live").status_code, 403)
         for token in (qr, other_qr):
-            result = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": token})
+            result = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": token})
             self.assertIn("Escaneo correcto".encode(), result.data)
         entry = visitor.get("/credentials/visitor/live").get_json()
         self.assertEqual(entry["status"]["status"], "checked_in")
@@ -2152,7 +2152,7 @@ class UniTrackTests(unittest.TestCase):
                 VisitorAccessLog.pass_id == pid)).scalar_one()
             log.checked_in_at = campus_now() - timedelta(seconds=10)
             self.db.session.commit()
-        result = admin.post("/admin/access-control", data={"csrf_token": csrf, "qr_text": qr})
+        result = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
         self.assertIn("Escaneo correcto".encode(), result.data)
         after = visitor.get(f"/credentials/visitor-pass/{pid}/live")
         self.assertEqual(after.status_code, 200)
@@ -2355,9 +2355,9 @@ class UniTrackTests(unittest.TestCase):
             "csrf_token": csrf.group(1).decode("utf-8"),
             "qr_text": signed_qr,
         }
-        first = client.post("/admin/access-control", data=payload)
+        first = client.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
-        second = client.post("/admin/access-control", data=payload)
+        second = client.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertIn("Escaneo rechazado".encode("utf-8"), second.data)
         with self.app.app_context():
             latest = self.db.session.execute(
@@ -3082,9 +3082,9 @@ class UniTrackTests(unittest.TestCase):
         page = client.get("/admin/access-control")
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
         form = {"csrf_token": csrf, "qr_text": token}
-        first = client.post("/admin/access-control", data=form)
+        first = client.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
-        fast = client.post("/admin/access-control", data={"csrf_token": csrf, "pass_code": code})
+        fast = client.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "pass_code": code})
         self.assertIn("Escaneo rechazado".encode("utf-8"), fast.data)
         with self.app.app_context():
             open_log = self.db.session.execute(self.db.select(AccessLog).where(
@@ -3092,7 +3092,7 @@ class UniTrackTests(unittest.TestCase):
             )).scalar_one()
             open_log.check_in_time = campus_now() - timedelta(seconds=10)
             self.db.session.commit()
-        second = client.post("/admin/access-control", data={"csrf_token": csrf, "pass_code": code})
+        second = client.post("/admin/access-control", follow_redirects=True, data={"csrf_token": csrf, "pass_code": code})
         self.assertIn("Escaneo correcto".encode("utf-8"), second.data)
         with self.app.app_context():
             previous = self.db.session.execute(self.db.select(AccessLog).where(
@@ -3101,7 +3101,7 @@ class UniTrackTests(unittest.TestCase):
             self.assertIsNotNone(previous.check_out_time)
             previous.check_out_time = campus_now() - timedelta(seconds=10)
             self.db.session.commit()
-        third = client.post("/admin/access-control", data=form)
+        third = client.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertIn("Escaneo correcto".encode("utf-8"), third.data)
         with self.app.app_context():
             logs = self.db.session.execute(self.db.select(AccessLog).where(
@@ -3139,7 +3139,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertIsNotNone(csrf)
         form = {"csrf_token": csrf.group(1).decode(), "qr_text": qr}
 
-        entry_response = client.post("/admin/access-control", data=form)
+        entry_response = client.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertEqual(entry_response.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), entry_response.data)
         member_history = entry_response.data.split(b'<div class="history-card">', 1)[1]
@@ -3155,7 +3155,7 @@ class UniTrackTests(unittest.TestCase):
             visit.checked_in_at = campus_now() - timedelta(seconds=10)
             self.db.session.commit()
 
-        exit_response = client.post("/admin/access-control", data=form)
+        exit_response = client.post("/admin/access-control", follow_redirects=True, data=form)
         self.assertEqual(exit_response.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), exit_response.data)
         updated_table = exit_response.data.split(b'<div class="history-card">', 1)[1]
@@ -3371,7 +3371,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertEqual(outsider.get(f"/credentials/visitor-pass/{pid}").status_code, 403)
         page = admin_client.get("/admin/access-control")
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
-        first = admin_client.post("/admin/access-control", data={
+        first = admin_client.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": csrf, "qr_text": token
         })
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
@@ -3383,11 +3383,11 @@ class UniTrackTests(unittest.TestCase):
             saved_pass = self.db.session.get(VisitorPass, pid)
             saved_pass.expires_at = campus_now() - timedelta(seconds=1)
             self.db.session.commit()
-        exit_resp = admin_client.post("/admin/access-control", data={
+        exit_resp = admin_client.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": csrf, "pass_code": manual
         })
         self.assertIn("Escaneo correcto".encode("utf-8"), exit_resp.data)
-        new_entry = admin_client.post("/admin/access-control", data={
+        new_entry = admin_client.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": csrf, "qr_text": token
         })
         self.assertIn("Escaneo rechazado".encode("utf-8"), new_entry.data)
@@ -3905,7 +3905,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertIsNotNone(csrf)
         payload = {"csrf_token": csrf.group(1).decode(), "qr_text": qr_text}
 
-        first = admin.post("/admin/access-control", data=payload)
+        first = admin.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertEqual(first.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
         history = first.data.split(b'<div class="history-card">', 1)[1]
@@ -3926,7 +3926,7 @@ class UniTrackTests(unittest.TestCase):
             pair.checked_in_at -= timedelta(seconds=5)
             self.db.session.commit()
 
-        second = admin.post("/admin/access-control", data=payload)
+        second = admin.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertEqual(second.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), second.data)
         history = second.data.split(b'<div class="history-card">', 1)[1]
@@ -3952,7 +3952,7 @@ class UniTrackTests(unittest.TestCase):
             person = self.db.session.get(User, person_id)
             second_qr, _ = issue_access_credential(person)
         new_payload = {"csrf_token": payload["csrf_token"], "qr_text": second_qr}
-        third = admin.post("/admin/access-control", data=new_payload)
+        third = admin.post("/admin/access-control", follow_redirects=True, data=new_payload)
         self.assertIn("Escaneo correcto".encode("utf-8"), third.data)
         events = third.data.split(b'<div class="history-card">', 1)[1]
         self.assertEqual(events.count(b"QRHistory Target</td>"), 3)
@@ -3968,7 +3968,7 @@ class UniTrackTests(unittest.TestCase):
             pair.checked_in_at -= timedelta(seconds=5)
             self.db.session.commit()
 
-        fourth = admin.post("/admin/access-control", data=new_payload)
+        fourth = admin.post("/admin/access-control", follow_redirects=True, data=new_payload)
         self.assertIn("Escaneo correcto".encode("utf-8"), fourth.data)
         events = fourth.data.split(b'<div class="history-card">', 1)[1]
         self.assertEqual(events.count(b"QRHistory Target</td>"), 4)
@@ -3991,7 +3991,7 @@ class UniTrackTests(unittest.TestCase):
         self.assertIn("Confirmar acceso".encode("utf-8"), page.data)
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
         self.assertIsNotNone(csrf)
-        rejected = client.post("/admin/access-control", data={
+        rejected = client.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": csrf.group(1).decode("utf-8"),
             "qr_text": "UT-UPBC-0001",
         })
@@ -4025,7 +4025,7 @@ class UniTrackTests(unittest.TestCase):
             "csrf_token": csrf.group(1).decode("utf-8"),
             "qr_text": signed_qr,
         }
-        processed = client.post("/admin/access-control", data=payload)
+        processed = client.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertEqual(processed.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), processed.data)
         self.assertIn(b"Access Page", processed.data)
@@ -4039,7 +4039,7 @@ class UniTrackTests(unittest.TestCase):
                 ).scalar_one(), 1
             )
 
-        repeated = client.post("/admin/access-control", data=payload)
+        repeated = client.post("/admin/access-control", follow_redirects=True, data=payload)
         self.assertEqual(repeated.status_code, 200)
         self.assertIn("Escaneo rechazado".encode("utf-8"), repeated.data)
         with self.app.app_context():
@@ -4056,7 +4056,7 @@ class UniTrackTests(unittest.TestCase):
         page = client.get("/admin/access-control/scanner")
         token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
         self.assertIsNotNone(token)
-        response = client.post("/admin/access-control/scanner", data={
+        response = client.post("/admin/access-control/scanner", follow_redirects=True, data={
             "qr_text": "UT-UPBC-0001",
             "csrf_token": token.group(1).decode("utf-8"),
         })
@@ -4102,14 +4102,14 @@ class UniTrackTests(unittest.TestCase):
         csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
         self.assertIsNotNone(csrf)
         data = {"qr_text": signed, "csrf_token": csrf.group(1).decode("utf-8")}
-        first = client.post("/admin/access-control/scanner", data=data)
+        first = client.post("/admin/access-control/scanner", follow_redirects=True, data=data)
         self.assertEqual(first.status_code, 200)
         with self.app.app_context():
             logs = self.db.session.execute(self.db.select(AccessLog).where(
                 AccessLog.student_id == student_id
             )).scalars().all()
             self.assertEqual(len(logs), 1)
-        second = client.post("/admin/access-control/scanner", data=data)
+        second = client.post("/admin/access-control/scanner", follow_redirects=True, data=data)
         self.assertEqual(second.status_code, 200)
         with self.app.app_context():
             count = self.db.session.execute(self.db.select(self.db.func.count(AccessLog.id)).where(
@@ -4190,12 +4190,12 @@ class UniTrackTests(unittest.TestCase):
             self.assertIsNotNone(csrf)
             token = csrf.group(1).decode("utf-8")
 
-            rejected = client.post("/student/access-control", data={
+            rejected = client.post("/student/access-control", follow_redirects=True, data={
                 "qr_text": other_qr, "csrf_token": token,
             })
             self.assertIn("Escaneo rechazado".encode("utf-8"), rejected.data)
 
-            entry = client.post("/student/access-control", data={
+            entry = client.post("/student/access-control", follow_redirects=True, data={
                 "qr_text": signed_qr, "csrf_token": token,
             })
             self.assertEqual(entry.status_code, 200)
@@ -4203,7 +4203,7 @@ class UniTrackTests(unittest.TestCase):
             self.assertIn(b"data-access-count-in>1</strong>", entry.data)
 
             # Two camera submissions within two seconds must not fake a checkout.
-            fast = client.post("/student/access-control", data={
+            fast = client.post("/student/access-control", follow_redirects=True, data={
                 "pass_code": temporary_code, "csrf_token": token,
             })
             self.assertIn("Escaneo rechazado".encode("utf-8"), fast.data)
@@ -4219,7 +4219,7 @@ class UniTrackTests(unittest.TestCase):
                 pair.checked_in_at -= timedelta(seconds=5)
                 self.db.session.commit()
 
-            exit_result = client.post("/student/access-control", data={
+            exit_result = client.post("/student/access-control", follow_redirects=True, data={
                 "pass_code": temporary_code, "csrf_token": token,
             })
             self.assertIn("Salida registrada".encode("utf-8"), exit_result.data)
@@ -4232,7 +4232,7 @@ class UniTrackTests(unittest.TestCase):
             with self.app.app_context():
                 student = self.db.session.get(User, student_id)
                 new_qr, _ = issue_access_credential(student)
-            next_entry = client.post("/student/access-control", data={
+            next_entry = client.post("/student/access-control", follow_redirects=True, data={
                 "qr_text": new_qr, "csrf_token": token,
             })
             self.assertIn("Entrada registrada".encode("utf-8"), next_entry.data)
@@ -4279,7 +4279,7 @@ class UniTrackTests(unittest.TestCase):
         self.app.config["ALLOW_LOCAL_SELF_ACCESS_SCANS"] = False
         page = client.get("/student/access-control")
         token = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
-        response = client.post("/student/access-control", data={
+        response = client.post("/student/access-control", follow_redirects=True, data={
             "qr_text": qr, "csrf_token": token,
         })
         self.assertIn("Código verificado".encode("utf-8"), response.data)
@@ -4324,11 +4324,11 @@ class UniTrackTests(unittest.TestCase):
             admin_csrf = re.search(rb'name="csrf_token" value="([^"]+)"',
                 admin.get("/admin/access-control").data).group(1).decode()
 
-            rejected = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": other_qr})
+            rejected = student.post("/student/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": other_qr})
             self.assertIn("Escaneo rechazado".encode(), rejected.data)
             self.assertEqual(student.get("/api/access-control/live").get_json()["events"], [])
 
-            first = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": qr})
+            first = student.post("/student/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
             self.assertIn("Entrada registrada".encode(), first.data)
             self.assertIn("Dentro (autoregistro)".encode(), first.data)
             body = student.get("/api/access-control/live").get_json()
@@ -4340,13 +4340,13 @@ class UniTrackTests(unittest.TestCase):
                 self.assertNotIn(uid, {log.student_id for log in get_all_active_access_logs()})
                 self.assertEqual(get_user_current_access_status(uid)["status"], "checked_out")
 
-            rapid = student.post("/student/access-control", data={"csrf_token": csrf, "qr_text": qr})
+            rapid = student.post("/student/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
             self.assertIn("Escaneo rechazado".encode(), rapid.data)
             self.assertEqual(student.get("/api/access-control/live").get_json()["event_counts"]["total"], 1)
 
             # An official scan must open its own separate visit, not close the
             # self-reported one. Self-report checkout must not close that visit.
-            gate = admin.post("/admin/access-control", data={"csrf_token": admin_csrf, "qr_text": qr})
+            gate = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": admin_csrf, "qr_text": qr})
             self.assertIn("Escaneo correcto".encode(), gate.data)
             with self.app.app_context():
                 report = self.db.session.execute(self.db.select(AccessLog).where(
@@ -4358,7 +4358,7 @@ class UniTrackTests(unittest.TestCase):
                 report.check_in_time = campus_now() - timedelta(seconds=10)
                 self.db.session.commit()
 
-            second = student.post("/student/access-control", data={"csrf_token": csrf, "pass_code": backup})
+            second = student.post("/student/access-control", follow_redirects=True, data={"csrf_token": csrf, "pass_code": backup})
             self.assertIn("Salida registrada".encode(), second.data)
             body = student.get("/api/access-control/live").get_json()
             self.assertEqual(body["event_counts"], {"check_ins": 2, "check_outs": 1, "total": 3})
@@ -4373,7 +4373,7 @@ class UniTrackTests(unittest.TestCase):
                 official.check_in_time = campus_now() - timedelta(seconds=10)
                 self.db.session.commit()
 
-            exit_gate = admin.post("/admin/access-control", data={"csrf_token": admin_csrf, "qr_text": qr})
+            exit_gate = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": admin_csrf, "qr_text": qr})
             self.assertIn("Escaneo correcto".encode(), exit_gate.data)
             self.assertEqual(student.get("/api/access-control/live").get_json()["event_counts"],
                              {"check_ins": 2, "check_outs": 2, "total": 4})
@@ -4415,13 +4415,13 @@ class UniTrackTests(unittest.TestCase):
                     page = client.get(route + "/access-control")
                     self.assertIn(b"memberSelfReportSummary", page.data)
                     csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data).group(1).decode()
-                    first = client.post(route + "/access-control", data={"csrf_token": csrf, "qr_text": qr})
+                    first = client.post(route + "/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": qr})
                     self.assertIn("Entrada registrada como autoregistro".encode(), first.data)
                     result = client.get("/api/access-control/live").get_json()
                     self.assertEqual(result["self_report_status"]["status"], "checked_in")
                     self.assertEqual(result["status"]["status"], "checked_out")
                     self.assertEqual(result["events"][0]["access_method"], "self_report")
-                    gate = client.post(route + "/access-control", data={"csrf_token": csrf, "qr_text": target_qr})
+                    gate = client.post(route + "/access-control", follow_redirects=True, data={"csrf_token": csrf, "qr_text": target_qr})
                     self.assertIn("Escaneo correcto".encode(), gate.data)
                     with self.app.app_context():
                         active = {log.student_id for log in get_all_active_access_logs()}
@@ -4431,7 +4431,7 @@ class UniTrackTests(unittest.TestCase):
                             AccessLog.student_id == uid, AccessLog.access_method == "self_report")).scalar_one()
                         report.check_in_time = campus_now() - timedelta(seconds=10)
                         self.db.session.commit()
-                    client.post(route + "/access-control", data={"csrf_token": csrf, "pass_code": backup})
+                    client.post(route + "/access-control", follow_redirects=True, data={"csrf_token": csrf, "pass_code": backup})
                     body = client.get("/api/access-control/live").get_json()
                     self.assertEqual(body["self_report_status"]["status"], "checked_out")
                     self.assertEqual(body["event_counts"], {"check_ins": 1, "check_outs": 1, "total": 2})
@@ -4483,7 +4483,7 @@ class UniTrackTests(unittest.TestCase):
                 VisitorAccessLog.pass_id == pid)).scalar_one(), 0)
         admin_csrf = re.search(rb'name="csrf_token" value="([^"]+)"',
             admin.get("/admin/access-control").data).group(1).decode()
-        gate = admin.post("/admin/access-control", data={"csrf_token": admin_csrf, "qr_text": qr})
+        gate = admin.post("/admin/access-control", follow_redirects=True, data={"csrf_token": admin_csrf, "qr_text": qr})
         self.assertIn("Escaneo correcto".encode(), gate.data)
         with self.app.app_context():
             report = self.db.session.execute(self.db.select(AccessLog).where(
@@ -4665,7 +4665,7 @@ class UniTrackTests(unittest.TestCase):
         csrf_match = re.search(rb'name="csrf_token" value="([^"]+)"', access.data)
         self.assertIsNotNone(csrf_match)
         data = {"csrf_token": csrf_match.group(1).decode("utf-8"), "pass_code": manual_code}
-        first = admin.post("/admin/access-control", data=data)
+        first = admin.post("/admin/access-control", follow_redirects=True, data=data)
         self.assertEqual(first.status_code, 200)
         self.assertIn("Escaneo correcto".encode("utf-8"), first.data)
         with self.app.app_context():
@@ -4675,10 +4675,10 @@ class UniTrackTests(unittest.TestCase):
                 )
             ).scalar_one(), 1)
 
-        repeated = admin.post("/admin/access-control", data=data)
+        repeated = admin.post("/admin/access-control", follow_redirects=True, data=data)
         self.assertEqual(repeated.status_code, 200)
         self.assertIn("Escaneo rechazado".encode("utf-8"), repeated.data)
-        by_qr = admin.post("/admin/access-control", data={
+        by_qr = admin.post("/admin/access-control", follow_redirects=True, data={
             "csrf_token": data["csrf_token"], "qr_text": signed_qr
         })
         self.assertEqual(by_qr.status_code, 200)
