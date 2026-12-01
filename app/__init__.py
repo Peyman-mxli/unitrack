@@ -107,6 +107,11 @@ def create_app():
             ALLOW_LOCAL_SELF_ACCESS_SCANS=False,
         )
 
+    # Configure private photo storage explicitly at factory startup. Local
+    # storage remains the default; invalid cloud settings fail before DB init.
+    from .services.photo_storage_config import configure_photo_storage
+    configure_photo_storage(app)
+
     db.init_app(app)
     migrate.init_app(app, db)
 
