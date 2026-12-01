@@ -731,3 +731,15 @@ I executed the saved read-only UT-028 - Role Isolation and Escalation Audit. The
 All eight checks matched the intended role separation. The runtime role has no tested membership in the administrative roles and cannot create schemas or objects in public. The administrator can explicitly SET ROLE to the owner without inheriting its permissions automatically. This is a catalog-level audit, not a complete proof of every possible privilege path or authenticated runtime behavior.
 
 Next: configure owner-specific default table and sequence grants in the private unitrack schema; revoke global and schema-specific default privileges for unintended API grantees as appropriate, with no changes to existing managed Supabase roles or objects. Verify effective grants using a transactional synthetic table and sequence probe before creating the application schema objects. Runtime login remains disabled pending private credential provisioning. No real data has been transferred.
+
+### Owner-specific default object privileges — execution reported
+
+I ran UT-028 - Configure Default Object Privileges in the dedicated UniTrack SQL Editor. The supplied result was:
+
+```text
+Success. No rows returned
+```
+
+The intended transaction removes global and schema-specific default table, sequence and function grants for PUBLIC and the default API roles when objects are created by unitrack_owner. It grants unitrack_runtime SELECT, INSERT, UPDATE and DELETE on future tables and USAGE on future sequences within unitrack. No runtime login or application data migration is intended. This successful execution message is not independent proof of the resulting grants.
+
+Next: verify a newly created synthetic owner-owned table, sequence and function inside a transaction ending in ROLLBACK. Inspect effective object permissions, including absence of TRUNCATE, REFERENCES, TRIGGER, MAINTAIN, sequence UPDATE and function EXECUTE for runtime; verify default API roles receive no privileges. Do not create persistent application objects until the probe succeeds.
