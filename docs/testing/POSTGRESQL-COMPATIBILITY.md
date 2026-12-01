@@ -957,3 +957,28 @@ Local application login and automated MFA rehearsal: PASS
 ```
 
 This establishes restored password authentication, mandatory MFA enrollment, replay protection, protected dashboard access and private administrator photograph serving on an isolated local PostgreSQL clone. Physical authenticator enrollment, remaining profile and visitor photograph serving, actual cloud transfer and Render authentication remain separate checks. The original recovery target and snapshot must be retained; the modified application clone is not the production migration source. No real cloud transfer or Render deployment has occurred.
+
+### Step 35 — Final recovery photograph authorization — PASS
+
+I ran the fresh-snapshot photograph verification against isolated local PostgreSQL clone unitrack_pg_photocheck_097b3e0adc4092b3.
+
+```text
+PASS: 13 recovered photograph files match local originals and decode
+PASS: eight migrated references resolve; profile: 6 ; visitor: 2 ; distinct files: 8
+Unreferenced recovery files retained: 5
+PASS: profile photo route; served: 6 ; ineligible blocked: 0
+PASS: visitor photos served to verified admin: 2 ; eligible linked non-admin: 0 ; ineligible linked blocked: 0
+PASS: anonymous, pre-MFA administrator and unrelated non-admin requests denied
+PASS: all recovery photograph files unchanged
+Local recovery photograph verification: PASS
+```
+
+Authorization used constructed local test sessions; no physical authenticator enrollment or production authentication was performed.
+
+### Step 36 — Authorized cloud recovery transfer preparation
+
+The live Render service still reports branch main and live commit 3b034260ad3487db0de4201e2e8e8b2c3cb487d9. The dedicated UniTrack Supabase audit confirms zero users, 30 owner-owned RLS-enabled tables, zero private bucket objects, and an enabled restricted runtime role. The screenshot of invalid online credentials is consistent with the older deployment not yet using the restored database; its actual hosted account inventory remains unknown. The successful restored local administrator login is not evidence of a production login.
+
+I added scripts/transfer_verified_cloud_recovery.py ([c4efdbf](https://github.com/Peyman-mxli/unitrack/commit/c4efdbefe6291e981db006c8dc10c768815681a7), [8f1766c](https://github.com/Peyman-mxli/unitrack/commit/8f1766c947cd9d0e4893478514d882b39a1d2f0a)) for the one-time transfer of the verified 146-record snapshot, using the unchanged original PostgreSQL recovery target (not the modified application/photo clones). It checks SQLite integrity, typed local PostgreSQL equality, private backup/key/photo bytes, cloud TLS and role identity, exact catalog parity, RLS and API role isolation, empty application tables and private bucket. It requires explicit operator authorization before cloud writes, including confirmation of authority to transfer the records, local snapshot authority, stopped writers and no exposed credential in use. The old hosted data is not merged.
+
+The proposed transfer uses PostgreSQL-native CSV COPY through client memory, locks application tables, verifies original values, uploads and reads back eight JPEGs without overwrite, updates exact references, aligns all 22 sequences using transactional ALTER SEQUENCE RESTART, and checks transformed typed values before database commit. Fresh runtime connections and independent owner/Storage queries verify the committed records, references, object inventory and sequence state. The database transaction cannot atomically roll back external Storage operations. Any uncertain upload or commit stops for reconciliation, retains all objects, and must not be blindly retried. The combined transfer script is new and not yet execution-verified. No real cloud transfer, Render configuration change, deployment, or secret rotation has been performed. Production administrator login and physical MFA enrollment remain pending.
