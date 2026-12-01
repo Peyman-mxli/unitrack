@@ -443,3 +443,20 @@ OK
 ```
 
 These mocked HTTPS tests exercise exact-object deletion, JPEG and content-type guards, private download byte equality, sanitized errors, bounded responses, redirect rejection, key and object-name validation, TLS configuration, and prevention of overwrites. They do not exercise real network requests, Flask authorization, or database transaction compensation. The existing local photograph implementation remains unchanged. Next I will exercise the actual adapter against the dedicated private bucket with generated JPEG bytes and remove only the unique synthetic object.
+
+### Live private photograph transport rehearsal — PASS
+
+I synchronized revision [2c19004](https://github.com/Peyman-mxli/unitrack/commit/2c19004f1b57efb3da6520b19c7fbaa2885127c0) and ran `python scripts/verify_supabase_photo_adapter.py` with the dedicated project secret entered privately at the local prompt.
+
+```text
+Bucket lookup: HTTP 200
+Photo prefix inventory: HTTP 200
+PASS: private bucket and empty test prefix verified
+PASS: actual adapter uploaded generated JPEG
+PASS: actual adapter retrieved exact JPEG bytes
+Photo prefix inventory: HTTP 200
+PASS: actual adapter deleted synthetic object; prefix empty
+Live private Storage adapter rehearsal: PASS
+```
+
+This confirms the real adapter upload, exact readback, deletion and test-prefix inventory, following the 12 passing offline tests. No actual photograph data was uploaded, and no Flask route was switched to cloud storage. The exit code was not separately supplied. The next engineering gate is opt-in application integration, preserving existing local paths and enforcing authentication/authorization before any download. Verify upload and replacement transaction compensation before enabling cloud writes; never delete a referenced object after an ambiguous commit. No Render configuration or production data was changed.
