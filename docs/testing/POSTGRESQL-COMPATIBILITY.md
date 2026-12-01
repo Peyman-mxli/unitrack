@@ -371,3 +371,16 @@ Independent synthetic private-storage development and tests may proceed on the u
 After reconsidering the hosted installation, I confirmed from my recollection that there are no important additional records on Render and declined to pursue the support-assisted recovery request. I designate the verified local UniTrack database as the proposed authoritative migration source. This is my assessment of data ownership, not a direct inspection or proof that the hosted SQLite database is empty. The hosted inventory remains unverified.
 
 Proceed with private storage implementation and synthetic verification on the development branch. Preserve the local database, recovery files, keys and rehearsal databases. Before production cutover, obtain a fresh consistent local backup, review the difference between the local and hosted signing keys, validate the dedicated cloud database and storage configuration, and obtain explicit approval for the live migration. No hosted records, environment variables, deployments or keys were changed.
+
+## Step 24 — Dedicated private Supabase Storage setup, December 1, 2026
+
+I verified the separate UniTrack organization and project (Free, us-east-2) through the dashboard. I created the private `unitrack-photos` bucket with a 5 MiB limit and JPEG-only uploads. No real photographs were uploaded. The policy screen displayed no bucket policies and no other policies on storage.objects or storage.buckets.
+
+I executed two read-only SQL snippets through the UniTrack SQL Editor:
+
+- UT-024 - Private Storage Security Verification: storage.buckets and storage.objects both reported rowsecurity=true.
+- UT-024 - Private Bucket Configuration Audit: id=unitrack-photos, name=unitrack-photos, public=false, file_size_limit=5242880, allowed_mime_types=["image/jpeg"], total_objects=0.
+
+These results verify configuration, not actual end-to-end access denial or storage durability. UniTrack's Flask authentication remains authoritative; do not grant browser access through broad RLS policies. A privileged backend API credential bypasses RLS, so it must remain server-side, and the backend must authorize every photo operation. The next gate is a generated JPEG upload/download/access-denial/cleanup rehearsal using only synthetic bytes. The connected Supabase integration listed ProTrack MX only, so the UniTrack dashboard and local gated tests are used rather than targeting the unrelated project. No production Render configuration, application database, or existing recovery material was changed.
+
+References: [Storage access control](https://supabase.com/docs/guides/storage/security/access-control), [Storage schema](https://supabase.com/docs/guides/storage/schema/design), [API keys](https://supabase.com/docs/guides/getting-started/api-keys).
