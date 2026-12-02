@@ -3,7 +3,7 @@
 **Reported:** December 1, 2026  
 **Category:** responsive layout / usability defect  
 **Environment:** deployed UniTrack, mobile browser in portrait orientation  
-**Status:** fix candidate committed; CI and real-device acceptance pending.
+**Status:** merged and deployed; teacher portrait dashboard accepted December 1, 2026; remaining physical-device checks pending.
 
 ## 1. How I found the defect
 
@@ -50,3 +50,8 @@ This is browser layout regression, not proof of every physical phone/browser or 
 - Record sanitized screenshots/results and close issue after acceptance.
 
 [Issue #18](https://github.com/Peyman-mxli/unitrack/issues/18).
+
+
+## December 1 verification
+
+[PR #19](https://github.com/Peyman-mxli/unitrack/pull/19) merged at 254d4ed after integrating PR #17 and pinning Ubuntu 24.04 for Chromium compatibility. All CI passed: 165 integration tests and 60 Chromium layout checks ([run](https://github.com/Peyman-mxli/unitrack/actions/runs/46707392981)); [security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46707392752). Render confirmed Live and the operator confirmed the teacher portrait defect was fixed. Issue #18 closed. Physical worker/visitor camera and other-device acceptance remains separate.
