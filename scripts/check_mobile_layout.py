@@ -69,6 +69,21 @@ def inspect_page(browser, client, path, width, role):
                 node.scrollWidth > node.clientWidth + 2)
               errors.push(node.className + " clipped content");
           }
+          if (role === "mfa") {
+            for (const node of document.querySelectorAll(".mfa-layout,.security-intro,.card,.brand,.codes")) {
+              const r = rect(node);
+              if (r.left < -2 || r.right > view + 2 || node.scrollWidth > node.clientWidth + 2)
+                errors.push(node.className + " outside viewport or clipped");
+            }
+            const card = document.querySelector(".card");
+            const logo = document.querySelector(".brand img");
+            if (!card || !logo || !logo.complete || !logo.naturalWidth)
+              errors.push("missing branded MFA card or logo");
+            if (!main || !getComputedStyle(main).backgroundImage.includes("upbc-campus-enhanced.jpg"))
+              errors.push("missing campus background");
+            for (const node of document.querySelectorAll(".card button,.card input:not([type=hidden])"))
+              if (rect(node).height < 44) errors.push("MFA tap target too small");
+          }
           if (mobile && role === "teacher" && document.querySelector(".hero-panel")) {
             const hero = document.querySelector(".hero-panel");
             if (getComputedStyle(hero).flexDirection !== "column")
@@ -129,6 +144,29 @@ def main():
                     for width in (320, 360, 390, 430, 1280):
                         for path in paths:
                             inspect_page(browser, client, path, width, role)
+                # Exercise the real enrollment and verification pages on isolated accounts.
+                import re
+                import time
+                from app.models.admin_mfa_model import AdminMFA
+                from app.services.admin_mfa_service import decrypt_secret, current_totp
+
+                enrollment = fixture._signed_in_client("Admin")
+                setup_path = "/auth/admin-2fa/setup"
+                verify_path = "/auth/admin-2fa/verify"
+                for width in (320, 360, 390, 430, 1280):
+                    inspect_page(browser, enrollment, setup_path, width, "mfa")
+                setup = enrollment.get(setup_path)
+                token = re.search(rb'name="csrf_token" value="([^"]+)"', setup.data).group(1).decode()
+                with fixture.app.app_context():
+                    admin = fixture.db.session.execute(fixture.db.select(User).where(
+                        User.username == "Admin")).scalar_one()
+                    record = fixture.db.session.get(AdminMFA, admin.id)
+                    otp = current_totp(decrypt_secret(record.encrypted_secret), int(time.time()) // 30)
+                enabled = enrollment.post(setup_path, data={"csrf_token": token, "code": otp})
+                assert enabled.status_code == 200 and b'class="codes"' in enabled.data
+                challenge = fixture._signed_in_client("Admin")
+                for width in (320, 360, 390, 430, 1280):
+                    inspect_page(browser, challenge, verify_path, width, "mfa")
             finally:
                 browser.close()
     finally:
