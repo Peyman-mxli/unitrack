@@ -2,6 +2,10 @@
 
 [Course index](README.md) | [Source file](https://github.com/Peyman-mxli/unitrack/blob/71100d5f8990373f709ae1b191a317c88386b196/config.py)
 
+## December 1, 2026 — current production configuration
+
+See [online architecture](../deployment/ONLINE-ARCHITECTURE.md) for environment names, managed PostgreSQL startup, private Storage and Brevo. Set process variables before importing Config/create_app; a new terminal does not inherit variables from another Python process. The .env.example is a reference, not automatic environment loading. Production requires the persistent existing key, verified PostgreSQL TLS and explicit managed mode. Local SQLite fallback remains intentional for isolated development.
+
 ## Learning objectives
 Understand the relevant technology, trace its use in UniTrack, explain the security implications and practice safely.
 
