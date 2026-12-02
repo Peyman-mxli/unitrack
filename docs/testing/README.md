@@ -2,6 +2,10 @@
 
 [Project README](../../README.md) | [Investigation journal](../bug-investigation/README.md) | [Lesson 24](../masterclass/24-automated-testing-debugging.md) | [Actual test results](2026-11-29-windows-verification.md)
 
+## Current verification checkpoint — December 1, 2026
+
+See [online architecture and release history](../deployment/ONLINE-ARCHITECTURE.md), [PostgreSQL migration](POSTGRESQL-COMPATIBILITY.md), [production email](PRODUCTION-EMAIL-DELIVERY.md), [QR refresh](QR-FORM-RESUBMISSION.md), [duplicate shortcuts](DUPLICATE-ACCESS-SHORTCUTS.md), [mobile layout](MOBILE-ROLE-LAYOUT.md) and [HTTP status codes](../masterclass/HTTP-STATUS-CODES.md). PR #19 passed 165 integration tests and 60 Chromium layout checks at five viewport widths; [CI run](https://github.com/Peyman-mxli/unitrack/actions/runs/46707392981). The older counts below are historical. Local admin login on managed PostgreSQL and HTTPS HEAD 200 were confirmed; a private admin-photo request returned 200 in supabase-read mode. Do not run destructive tests against shared production data.
+
 ## Purpose
 
 I use Python's unittest framework and Flask's test client to verify UniTrack without using real university accounts or credentials. The suite at [tests/test_unitrack.py](../../tests/test_unitrack.py) contains 84 integration tests at the verified revision. Test setup creates a temporary SQLite database and synthetic accounts. It also exercises temporary backups and writes synthetic photo files to the project upload directories. Do not run it against a live production deployment or publish sensitive configuration. Use a local development clone and installed dependencies.
