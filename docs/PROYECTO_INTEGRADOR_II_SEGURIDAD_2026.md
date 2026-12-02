@@ -6,6 +6,10 @@
 
 > Esta documentación se preparó contrastando archivos ejecutables Python, plantillas HTML, JavaScript y pruebas de la rama `main`; no se basa exclusivamente en descripciones antiguas del README. La existencia de una función en el código **no demuestra** que todos sus escenarios estén aprobados en el despliegue local o físico.
 
+## Actualización de arquitectura — 1 de diciembre de 2026
+
+UniTrack pasó del prototipo local a un servicio web en Render (Flask/Gunicorn y HTTPS), con PostgreSQL administrado en Supabase, almacenamiento privado de fotografías y correo transaccional mediante la API HTTPS de Brevo. SQLite sigue disponible para desarrollo aislado. El cambio evita depender del disco temporal de Render y de los puertos SMTP bloqueados en su modalidad gratuita. La autenticación y autorización siguen implementadas en Flask; los movimientos personales QR no constituyen evidencia de presencia física y se separan del control oficial. La migración verificó 30 tablas, 146 registros, 22 secuencias y ocho fotografías privadas en el punto de corte. Se comprobó el inicio de sesión administrativo local sobre PostgreSQL y HTTPS; quedan pendientes la aceptación integral de correo, dispositivos físicos y restauración. [Arquitectura actual y decisiones técnicas](deployment/ONLINE-ARCHITECTURE.md). Los resultados históricos de pruebas se conservan con su fecha original.
+
 ## 1. Problema y razón de la propuesta
 Una comunidad universitaria necesita confirmar quién solicita ingresar y conservar registros fiables de entradas y salidas. La ausencia de un procedimiento uniforme podría facilitar accesos no autorizados y dificultar investigar incidentes. Las preocupaciones por amenazas graves, incluidas las que involucran armas, justifican medidas preventivas; **no se afirma que se haya verificado un incidente específico dentro de la UPBC**.
 
