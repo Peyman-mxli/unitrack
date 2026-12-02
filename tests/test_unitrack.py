@@ -106,6 +106,22 @@ class UniTrackTests(unittest.TestCase):
             admin = self._signed_in_client("Admin")
             start = admin.get("/auth/admin-2fa/setup")
             self.assertEqual(start.status_code, 200)
+            def assert_branded_mfa(response):
+                self.assertIn(b'class="mfa-layout"', response.data)
+                self.assertIn(b'class="brand-title">UniTrack', response.data)
+                self.assertIn(b'/static/img/UPBCmark.png', response.data)
+                self.assertIn(b'/static/img/upbc-campus-enhanced.jpg', response.data)
+                self.assertIn(b'name="csrf_token"', response.data)
+                self.assertIn(b'action="/auth/logout"', response.data)
+
+            assert_branded_mfa(start)
+            for asset in ("UPBCmark.png", "upbc-campus-enhanced.jpg", "unitrack_logo.png"):
+                image = admin.get("/static/img/" + asset)
+                try:
+                    self.assertEqual(image.status_code, 200)
+                    self.assertTrue(image.content_type.startswith("image/"))
+                finally:
+                    image.close()
             self.assertIn(b"otpauth", start.data.replace(b" ", b"").lower() + b"otpauth")
             token = re.search(rb'name="csrf_token" value="([^"]+)"', start.data).group(1).decode()
             with self.app.app_context():
@@ -116,6 +132,7 @@ class UniTrackTests(unittest.TestCase):
                 otp = current_totp(decrypt_secret(record.encrypted_secret), int(time.time())//30)
             enable = admin.post("/auth/admin-2fa/setup", data={"csrf_token": token, "code": otp})
             self.assertEqual(enable.status_code, 200)
+            assert_branded_mfa(enable)
             codes = re.findall(rb"[A-F0-9]{4}(?:-[A-F0-9]{4}){3}", enable.data)
             self.assertEqual(len(codes), 8)
             self.assertEqual(admin.get("/admin/dashboard").status_code, 200)
@@ -126,6 +143,9 @@ class UniTrackTests(unittest.TestCase):
             self.assertIn("/auth/admin-2fa/verify", locked.headers["Location"])
             challenge = another.get("/auth/admin-2fa/verify")
             self.assertEqual(challenge.status_code, 200)
+            assert_branded_mfa(challenge)
+            self.assertIn(b'action="/auth/admin-2fa/verify"', challenge.data)
+            self.assertIn(b'name="code"', challenge.data)
             token = re.search(rb'name="csrf_token" value="([^"]+)"', challenge.data).group(1).decode()
             recovered = another.post("/auth/admin-2fa/verify", data={
                 "csrf_token": token, "code": codes[0].decode()
