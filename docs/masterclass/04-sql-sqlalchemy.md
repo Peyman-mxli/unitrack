@@ -5,7 +5,7 @@
 ## Learning objectives
 Understand the relevant technology, trace its use in UniTrack, explain the security implications and practice safely.
 
-SQL is the relational query language; SQLite is an embedded relational database engine; SQLAlchemy is the ORM mapping Python objects to database rows. Flask-SQLAlchemy integrates the ORM with application context. PostgreSQL is a configurable alternative, not proof of a deployed persistent database.
+SQL is the relational query language; SQLite is an embedded relational database engine; SQLAlchemy is the ORM mapping Python objects to database rows. Flask-SQLAlchemy integrates the ORM with application context. PostgreSQL is now the managed Supabase production database. SQLite remains the local development/test fallback. See [migration evidence](../testing/POSTGRESQL-COMPATIBILITY.md) and [architecture decisions](../deployment/ONLINE-ARCHITECTURE.md). Managed startup performs read-only identity and schema verification and never bootstraps production tables. SQLAlchemy preserves the application model layer across engines; transaction and sequence behavior still require engine-specific verification.
 
 ### CRUD and transactions
 SQL examples (educational): SELECT id, username, role FROM users; INSERT adds a row, UPDATE changes it, DELETE removes it. ORM equivalents are db.session.get(User, 1), db.session.add(user), setting object attributes, and db.session.delete(user). commit persists pending changes; rollback discards uncommitted changes. flush sends changes to the database inside the current transaction, useful for obtaining an assigned ID before committing. A primary key uniquely identifies a row; foreign keys connect records; unique constraints protect identity values; indexes accelerate searches.
