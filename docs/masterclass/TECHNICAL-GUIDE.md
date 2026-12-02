@@ -2,6 +2,10 @@
 
 [Course index](README.md) | [Full source map](SOURCE-MAP.md) | [Project home](../../README.md)
 
+## Current architecture (December 1, 2026)
+
+[Online architecture and migration decisions](../deployment/ONLINE-ARCHITECTURE.md) supersedes earlier deployment assumptions. Production uses Render/Gunicorn, managed Supabase PostgreSQL with verified TLS, private Supabase Storage and Brevo HTTPS transactional mail. Flask-Login remains the authentication system. Historical code and test excerpts below retain their original dates.
+
 ## 1. Project purpose and scope
 
 UniTrack is a full-stack academic web platform for digital university identity, preventive campus security and QR access control. It addresses delayed physical IDs, uncontrolled registration, incomplete access histories, visitor authorization and support communication. It was developed for Proyecto Integrador II at Universidad Politécnica de Baja California (UPBC) by Peyman Miyandashti and Luis Fernando Arellano Martínez. The academic report is dated December 2026, with evidence cutoff 21 November 2026. The project is not an official UPBC implementation and cannot detect weapons, guarantee physical identity, or operate gates by itself.
@@ -19,7 +23,7 @@ The reviewed requirements.txt declares:
 | SQLAlchemy | 2.0.48; models and transactions |
 | Flask-Migrate | 4.1.0; migration tooling |
 | SQLite | Local database file |
-| PostgreSQL / psycopg2-binary | Optional configured central database; driver 2.9.10 |
+| PostgreSQL / psycopg2-binary | Managed Supabase production database; driver 2.9.10 |
 | Jinja2 | 3.1.6; server-side HTML |
 | HTML / CSS | Page structure and styling |
 | JavaScript / jsQR | Browser behavior and QR decoding |
@@ -44,7 +48,7 @@ flowchart TD
     R --> A[Authentication authorization CSRF]
     A --> S[Python service layer]
     S --> M[SQLAlchemy models and transactions]
-    M --> D[(SQLite or configured PostgreSQL)]
+    M --> D[(SQLite development or managed Supabase PostgreSQL)]
     D --> M
     M --> S
     S --> R
@@ -63,7 +67,7 @@ Separation of concerns: routes translate HTTP requests; services implement busin
 | personal | Personal credential and history; authorized operator capabilities subject to policy |
 | visitante | Temporary authorization or visitor account; no permanent member card |
 
-A local-only student self-scan option is a classroom demonstration, not verified physical presence. Production/hosted configurations disable it. All privileged actions must be checked server-side, not merely hidden in the UI.
+The legacy local demonstration is disabled in production. PR #13 introduced private, unverified own-QR movements for students, teachers, workers and linked visitors, separate from verified gate visits. All privileged actions must be checked server-side, not merely hidden in the UI.
 
 ## 5. Registration, authentication and passwords
 
@@ -87,7 +91,7 @@ Guest passes do not require a permanent account; registered visitors may submit 
 
 The original administrator history omitted visitor_access_logs, querying only access_logs. The fix projects both tables into a unified chronology without destroying their original records. Reported demo after correction: 12 entries, 11 exits, 23 movements, not necessarily 23 different people.
 
-Photo uploads use actual file decoding, allow JPEG/PNG/WEBP/GIF, limit size to 5 MB and dimensions to 6000 per side / 12 million pixels. Pillow converts to clean RGB JPEG, fits within 1024 pixels, strips original metadata, and stores UUID-based files privately. Routes enforce viewing permission. A separate visitor_pass_photos association avoids destructive migration. Replacing the photo does not require changing its QR.
+Photo uploads use actual file decoding, allow JPEG/PNG/WEBP/GIF, limit size to 5 MB and dimensions to 6000 per side / 12 million pixels. Pillow converts to clean RGB JPEG, fits within 1024 pixels, strips original metadata, and stores UUID-based files privately, locally in development or in private Supabase Storage in hosted mode. Routes enforce viewing permission. A separate visitor_pass_photos association avoids destructive migration. Replacing the photo does not require changing its QR.
 
 ## 8. Notifications, support and administration
 
