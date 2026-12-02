@@ -62,3 +62,8 @@ Extended `test_registered_visitor_self_report_is_pass_scoped_and_not_gate_presen
 Historical movements are retained. Unintended previous events require separately authorized reconciliation from trustworthy evidence; they cannot be reliably identified just from timestamps.
 
 [Issue #14](https://github.com/Peyman-mxli/unitrack/issues/14). Related QR-registration follow-up: PR #13 / issue #11.
+
+
+## December 1 release follow-up
+
+[PR #15](https://github.com/Peyman-mxli/unitrack/pull/15) merged at 20583f9 and is included in later verified live deployment 254d4ed. HTTP 303 Post/Redirect/Get prevents browser refresh of the resulting GET page from repeating the preceding scan POST; it does not guarantee universal raw POST idempotency. Physical-device acceptance is distinct from automated regression evidence.
