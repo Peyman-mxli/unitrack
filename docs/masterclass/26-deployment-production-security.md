@@ -2,10 +2,14 @@
 
 [Course index](README.md) | [Source file](https://github.com/Peyman-mxli/unitrack/blob/71100d5f8990373f709ae1b191a317c88386b196/config.py)
 
+## Current deployment — December 1, 2026
+
+[Online architecture and technology decisions](../deployment/ONLINE-ARCHITECTURE.md) records the actual Render/Supabase/Brevo migration, last verified live application release, local mkcert HTTPS and remaining acceptance gates. The historical UT-006 findings below refer to their original test date. Use production mode, restricted managed PostgreSQL, private Storage, Brevo HTTPS mail and mandatory administrator MFA. Do not deploy merely because a local page works. Free hosting is not high availability; verify backup restores, mail delivery and authorized physical acceptance.
+
 ## Learning objectives
 Understand the technology, trace its implementation and security implications, and practice safely.
 
-UniTrack runs locally with Python 3.11, Flask and SQLite; the repository documents a Render deployment and includes Gunicorn and PostgreSQL dependencies. Deployment documentation is not proof of current service availability or persistent storage. A production deployment requires HTTPS, a persistent secret, controlled database connection, private durable photo storage, monitored backups and role/MFA enforcement.
+UniTrack runs locally with Python 3.11, Flask and SQLite; the repository documents a Render deployment and includes Gunicorn and PostgreSQL dependencies. The December 1 deployment and verified migration are recorded in the linked current architecture guide; availability and restore capability still require operational checks. A production deployment requires HTTPS, a persistent secret, controlled database connection, private durable photo storage, monitored backups and role/MFA enforcement.
 
 ### Local setup
 In Windows PowerShell, open the existing project directory or clone into a separate directory. Run py -3.11 -m venv .venv if needed, then .\.venv\Scripts\python.exe -m pip install -r requirements.txt and .\.venv\Scripts\python.exe run.py. Open http://127.0.0.1:5000. Set actual private environment variables per .env.example; never publish them. Stop Flask before maintenance. The repository provides scripts/sync_latest.ps1, safe_update.ps1, backup_sqlite.py and database_health.py. Back up data before changes and test restoration.
