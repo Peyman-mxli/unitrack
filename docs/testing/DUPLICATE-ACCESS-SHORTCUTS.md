@@ -2,7 +2,7 @@
 
 **Reported:** December 1, 2026  
 **Category:** UI/navigation defect  
-**Status:** fix committed; CI and production acceptance pending.
+**Status:** merged, deployed, student dashboard visually accepted December 1, 2026; scanner/history interaction and all roles require separate acceptance.
 
 ## How I discovered the defect
 
@@ -27,3 +27,8 @@ Added `test_member_dashboard_has_one_direct_access_shortcut` in `tests/test_unit
 After CI and deployment, verify the student dashboard has one purple access-control button and that both the scanner and history are available on its destination. Review teacher/worker buttons and confirm unrelated navigation remains present. No production records are written by this UI change.
 
 [Issue #16](https://github.com/Peyman-mxli/unitrack/issues/16).
+
+
+## December 1 verification
+
+[PR #17](https://github.com/Peyman-mxli/unitrack/pull/17) passed all four CI checks and merged at 42600bc. Render deployment was verified Live and the student dashboard screenshot confirmed one purple Control de Acceso button. Issue #16 closed with evidence. No claim is made that every scanner interaction or role was physically tested.
