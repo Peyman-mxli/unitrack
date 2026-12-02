@@ -11,6 +11,12 @@
 **Updated academic security proposal and code-to-feature map:** [Proyecto Integrador II — Seguridad 2026](docs/PROYECTO_INTEGRADOR_II_SEGURIDAD_2026.md). The linked report includes evidence requests PF-01–PF-22; unverified cases remain pending rather than being marked passed.
 
 
+## Current online architecture — December 1, 2026
+
+**[Online architecture, technology decisions, release history and local operation](docs/deployment/ONLINE-ARCHITECTURE.md)** is the current deployment reference. UniTrack now runs on Render with managed Supabase PostgreSQL, private Supabase Storage and Brevo HTTPS transactional email. SQLite and local photos remain available for isolated development. GitHub tracks code, not accounts, photos or secrets.
+
+The authorized migration verified 30 tables, 146 records, 22 sequences and eight private photo objects at cutover; the later local administrator dashboard showed seven accounts. Managed startup verifies the restricted database connection and schema without creating tables or seeding users. The last verified live application release is PR #19 / commit 254d4ed; auto-deploy was disabled for controlled releases. Local authorized HTTPS login and cloud-photo HTTP delivery were verified. Inbox/reset acceptance, physical gate and broader mobile acceptance remain open.
+
 ## UniTrack Engineering Masterclass (English)
 
 Learn the entire project step by step through **27 numbered lessons**, actual source-code excerpts, practical exercises, and review questions with answers.
@@ -27,7 +33,7 @@ The course is based on the reviewed November 2026 source and academic evidence. 
 
 I document defects, root causes, impacts, proposed fixes and regression-test evidence as part of my ongoing software engineering and quality assurance work.
 
-- [Bug investigation register — 18 records (16 open, 2 historical corrections)](docs/bug-investigation/README.md)
+- [Bug investigation register — dated findings and resolution evidence](docs/bug-investigation/README.md)
 - [My debugging and remediation workflow](docs/bug-investigation/DEBUGGING-WORKFLOW.md)
 
 Findings were identified through AI-assisted source review and CI inspection. Open findings are not represented as fixed; resolution records will link verified corrective commits and tests.
@@ -78,11 +84,9 @@ authorized UniTrack scanners.
 Do not publish printed credentials or temporary guest codes online. A
 replaced/revoked credential is rejected on the next scan. Legacy short-lived
 codes remain compatible during their prior 5-minute/24-hour lifecycle, but
-new member pages no longer create them. The optional local student
-self-scanning mode is for demonstrations only and is disabled in production.
+new member pages no longer create them. The legacy local student demonstration is disabled in production; current private own-QR reporting for non-admin roles is explicitly unverified and separate from official gate attendance.
 
-**Migration safety:** new tables are created additively by the existing app
-startup; `users`, `access_logs`, attendance records and photos are not
+**Migration safety:** local bootstrap may create tables additively; managed PostgreSQL startup verifies existing schema without DDL or seeding; `users`, `access_logs`, attendance records and photos are not
 dropped or altered. Always back up the private database before updating.
 Existing local SQLite and remote databases are separate unless deliberately
 configured to share persistent storage.
@@ -131,7 +135,7 @@ QR access records.
 - An **authorized admin, teacher or staff** uses **Control de Acceso** to scan a signed QR with a camera or enter its short-lived manual code. Each accepted submission records a timestamped check-in or check-out. The second deliberate scan closes the visit, and a new credential starts the next visit. A rapid duplicate camera submission is rejected to prevent accidental checkout.
 - The personal campus-access timeline lists **every entry and every exit** as separate events, with timestamps and totals. The admin's **Control de Acceso** and **Historial de Acceso** show entries/exits across all four roles.
 - To support **local classroom demonstrations**, a signed-in student can scan only **their own QR/temporary code** on the student access page. This writes a clearly labelled **Autoregistro local** event. It does **not verify physical presence at a gate**.
-- This student self-report feature is **disabled in hosted/production mode**. It can be disabled locally by setting `UNITRACK_ALLOW_LOCAL_SELF_SCAN=false` before starting the server. Authorized operator scans remain available.
+- The legacy local demonstration switch is disabled in hosted/production mode. Current students, teachers, workers and linked registered visitors may record their own **unverified personal movements**, separately from official gate visits (PR #13). Authorized operator scans remain available; personal reporting does not establish physical campus presence.
 - Merely opening a public QR link with a phone camera (GET) **never writes a record**, because passive link previews and camera apps could otherwise create false entries. To record official campus access, use the authenticated operator scanner and submit the scan.
 - Code changes sync via GitHub, but private local SQLite records do not; use the guarded `scripts/sync_latest.ps1` workflow to update the correct VS Code checkout without deleting local data.
 
@@ -149,7 +153,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $sync -OpenVSCode
 
 This works on either laptop: from an existing UniTrack checkout it fetches the real latest GitHub commit, backs up existing data and updates safely. Otherwise it finds a known folder or clones current code into `C:\unitrack-latest`. Old or locally modified branches receive a **new sibling checkout** without deleting the original, with a verified transfer of their local database and photos when available. The script prints the active VS Code project path and current Git commit.
 
-**Never** use `git reset --hard`, `git pull --force`, or upload `unitrack.db` to GitHub to reconcile versions. **GitHub synchronizes source code only**. Local accounts, access logs, QR access history, pictures, email credentials, `.unitrack-secret`, and SQLite databases deliberately **do not sync across laptops**. For the *same student data* on both laptops, use a separately configured persistent central database and private file storage. The hosted site is [unitrack-c0zt.onrender.com](https://unitrack-c0zt.onrender.com), but its database persistence must be verified before storing real student records.
+**Never** use `git reset --hard`, `git pull --force`, or upload `unitrack.db` to GitHub to reconcile versions. **GitHub synchronizes source code only**. Local accounts, access logs, QR access history, pictures, email credentials, `.unitrack-secret`, and SQLite databases deliberately **do not sync across laptops**. For the *same student data* on both laptops, use a separately configured persistent central database and private file storage. The hosted site is [unitrack-c0zt.onrender.com](https://unitrack-c0zt.onrender.com), and now uses managed PostgreSQL and private Storage; restore drills and institutional approval remain necessary.
 
 ## 🌐 Live Demo
 
@@ -157,7 +161,7 @@ This works on either laptop: from an existing UniTrack checkout it fetches the r
 
 > Note: Render free tier may take a little time to wake up after inactivity.
 
-> **Official current deployment:** [https://unitrack-c0zt.onrender.com](https://unitrack-c0zt.onrender.com). The older `unitrack-6ozt.onrender.com` address is not the connected production service. The current site is deployed automatically from the `main` branch of this GitHub repository.
+> **Official current deployment:** [https://unitrack-c0zt.onrender.com](https://unitrack-c0zt.onrender.com). The older `unitrack-6ozt.onrender.com` address is not the connected production service. The current site tracks `main`; auto-deploy was disabled for controlled releases. Deploy only after reviewed CI and release approval.
 
 ### Open the latest UniTrack from another computer
 
@@ -229,7 +233,10 @@ This downloads the current **source code**. It does not download private account
 * **HTML + CSS:** templates such as `app/templates/auth_register.html`, `admin_base.html`, `credential_card.html` (structure and appearance).
 * **JavaScript:** `app/static/js/qr-camera.js` (automatic camera QR decoding and form submission), `access-history-live.js` (history UI).
 * **Python + Flask:** `app/routes/auth_routes.py`, `admin_views.py`, `credential_views.py` (HTTP routes, permissions, operations).
-* **SQLite (local) / SQLAlchemy:** `app/models/user_model.py`, `app/services/validation_code_service.py` (relational records and transactions); PostgreSQL support requires persistent production configuration.
+* **SQLite (isolated development) / Supabase PostgreSQL (online) / SQLAlchemy:** relational models and transactions; `app/services/managed_database.py` enforces restricted PostgreSQL TLS and read-only startup verification.
+* **Render + Gunicorn:** hosted WSGI runtime and public HTTPS.
+* **Supabase Storage:** private profile/visitor photographs; Flask enforces viewing permissions.
+* **Brevo:** transactional HTTPS email for password recovery and security alerts.
 * **Flask-Login:** authenticated sessions and role-gated views in route files.
 * **Werkzeug scrypt:** `app/utils/security.py` (password hashing and comparison).
 * **itsdangerous + HMAC:** `app/services/permanent_credential_service.py` (signed revocable permanent QR credentials).
@@ -366,13 +373,11 @@ settings, and the maintenance reset script.
   Approval clears the lock and permits five new login attempts. It does NOT
   log the user in or change their password.
 - Successful password changes also trigger a security notification email.
-  If SMTP fails or isn't configured, the lockout/password update still applies,
+  If the configured mail transport fails or isn't configured, the lockout/password update still applies,
   and a private server log records the mail failure.
-- Configure MAIL_USERNAME, MAIL_PASSWORD (a newly generated app-specific
-  password), MAIL_DEFAULT_SENDER, and correct APP_BASE_URL through private
-  environment settings. Never commit these credentials. A localhost URL in
+- Configure `UNITRACK_MAIL_TRANSPORT=brevo`, `UNITRACK_BREVO_API_KEY`, verified `MAIL_DEFAULT_SENDER` and correct `APP_BASE_URL` privately on Render. Local SMTP remains optional; see [Brevo setup](docs/deployment/BREVO-UNITRACK-EMAIL-SETUP.md). Never commit these credentials. A localhost URL in
   emails works only when opened on the computer running UniTrack.
-- Admins should use 2FA, and system operators must verify SMTP delivery,
+- Admins should use 2FA, and system operators must verify transactional email delivery,
   anti-spam handling, and database persistence in the real deployment.
 - These changes create new tables without deleting existing accounts.
   Make a verified database backup before upgrading. GitHub syncs **code**;
@@ -408,7 +413,7 @@ The first-run password is never stored in source code. The local Flask session k
 
 ### Production settings
 
-Configure environment variables through your hosting platform, not through committed files. See `.env.example` for variable names. Set `UNITRACK_ENV=production`, `UNITRACK_TIMEZONE=America/Tijuana`, a strong `SECRET_KEY`, `FLASK_DEBUG=False`, `APP_BASE_URL` to the HTTPS host, `DATABASE_URL` to a persistent PostgreSQL instance, and a newly generated `MAIL_PASSWORD` if email recovery is needed. Enforce HTTPS and secure cookies. This project is not ready for real-gate deployment until operator/scanner hardware and security have been tested on site.
+Configure environment variables through your hosting platform, not through committed files. See `.env.example` for variable names. Set `UNITRACK_ENV=production`, `UNITRACK_TIMEZONE=America/Tijuana`, a strong `SECRET_KEY`, `FLASK_DEBUG=False`, `APP_BASE_URL` to the HTTPS host, `DATABASE_URL` to a persistent PostgreSQL instance, with `UNITRACK_DATABASE_MODE=managed`, explicit verified TLS CA, `UNITRACK_PHOTO_STORAGE_MODE=supabase`, server-only Storage credential and Brevo mail transport. See [online architecture](docs/deployment/ONLINE-ARCHITECTURE.md) for names and security requirements. Enforce HTTPS and secure cookies. This project is not ready for real-gate deployment until operator/scanner hardware and security have been tested on site.
 
 **Security incident action:** historical Git commits contained an email application password. Immediately revoke that old app password in the email provider's security settings, generate a new one, and supply it only via your host's secret settings. Removing it from the current file does **not** erase repository history. Review previously committed profile photos before exposing the public repository; ignored files remain in Git history until separately remediated.
 
@@ -425,7 +430,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $updateScript
 
 The script checks the Git origin and branch, refuses uncommitted tracked edits, verifies the existing `.venv`, makes and verifies an SQLite backup in ignored `backups/`, pulls with `--ff-only`, installs requirements, runs isolated tests, and starts the app only after success. It **never** deletes local database/photos, applies a stash, force-pulls, or re-creates a virtual environment. If any check fails, it exits and prints the reason. You can run it with `-SkipStart` to update and test without launching Flask.
 
-**Important:** The script updates only the local Windows checkout. It cannot change the remote Render database, recover data lost from an ephemeral server disk, or rotate the email provider's exposed app password. For a hosted release, use a persistent external database, external upload storage and a new email application password. Ensure the Render service only deploys after GitHub CI checks pass.
+**Important:** The script updates only the local Windows checkout. It cannot change the remote Render database, recover data lost from an ephemeral server disk, or rotate the email provider's exposed app password. The hosted release now uses persistent external PostgreSQL, private Storage and Brevo HTTPS email. Ensure the Render service only deploys after GitHub CI checks pass.
 
 ### Database health and migration safety (SQLite)
 
@@ -505,7 +510,7 @@ or passing automated tests. Validate database durability, actual environment
 variables, HTTPS and proxy behavior in deployment, and commission an
 authorized security assessment before storing real student data. Alembic
 migrations must be planned and rehearsed separately before changing existing
-database tables; the application still calls `db.create_all()` at startup.
+database tables; only local bootstrap mode calls `db.create_all()`; managed mode verifies existing schema.
 
 ### Public contact and error reports
 
@@ -515,7 +520,7 @@ Administrators can review and filter saved requests at **`/admin/contact-message
 
 If `MAIL_USERNAME` and `MAIL_PASSWORD` are configured, UniTrack **also attempts an email notification** to `CONTACT_NOTIFY_EMAIL` (default: `MAIL_USERNAME`) after storing the message. A mail delivery failure is logged and does not discard the saved report. No password or recipient address should be committed to Git. The form works without an email account, but reports must then be read in the admin inbox.
 
-**Hosting warning:** Without `DATABASE_URL` pointing to persistent storage (such as PostgreSQL), local SQLite reports on hosts with ephemeral disks, including Render free web services, can be lost when the service restarts or redeploys. Set up a persistent database or properly configured SMTP notification before depending on this form for production support. Do not claim a report has been emailed unless the mail service confirms delivery. The current receipt confirms the database write only.
+**Hosting warning:** Without `DATABASE_URL` pointing to persistent storage (such as PostgreSQL), local SQLite reports on hosts with ephemeral disks, including Render free web services, can be lost when the service restarts or redeploys. The hosted application now uses managed PostgreSQL. The optional contact-notification SMTP configuration gate remains separate from the Brevo recovery fix. Do not claim a report has been emailed unless the mail service confirms delivery. The current receipt confirms the database write only.
 
 ### Current university digital ID and QR access (November 2026)
 
