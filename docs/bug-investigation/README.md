@@ -8,6 +8,10 @@
 
 I maintain UniTrack as a full-stack academic software project. I reviewed its source code and GitHub Actions results with AI assistance to identify real defects, reliability risks and design limitations. I am responsible for investigating, implementing and validating corrective changes. I use this journal to document what I found, why it matters, how I plan to fix it, and evidence that the fix works. I will mark issues resolved only after implementation and verification.
 
+## Current release follow-up — December 1, 2026
+
+[Online architecture and release history](../deployment/ONLINE-ARCHITECTURE.md) consolidates verified releases and pending acceptance. UT-006 was merged in PR #8 with managed PostgreSQL/private Storage cutover; the older pending status and totals below are retained as historical snapshots. New GitHub issues are tracked separately from the UT numbering: #9 email recovery (deployed, inbox acceptance pending), #11 private access history and personal QR movements (PRs #12/#13), #14 scan refresh (PR #15), #16 duplicate dashboard shortcuts (PR #17, student UI accepted), #18 teacher mobile layout (PR #19, teacher UI accepted). See [testing index](../testing/README.md). Do not equate merge or CI success with complete live acceptance.
+
 ## Findings register — 29 November 2026
 
 | ID | Finding | Priority | Evidence / status |
