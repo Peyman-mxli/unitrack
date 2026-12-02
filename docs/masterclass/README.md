@@ -38,6 +38,8 @@ Study the lessons in order. Each includes source-linked excerpts, explanations, 
 
 ## Supplemental technical references
 
+- [Current online architecture and technology decisions](../deployment/ONLINE-ARCHITECTURE.md) — Render, Supabase, Brevo, managed startup, local HTTPS and release history.
+
 - [HTTP status codes — all named registry entries, Flask logs, troubleshooting and review questions](HTTP-STATUS-CODES.md)
 
 ## How to study
