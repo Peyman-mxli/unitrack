@@ -59,3 +59,8 @@ def build_global_access_records(selected_date="", search_text="", selected_role=
 - [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
 
 [Return to course index](README.md)
+
+
+## Current release behavior
+
+PR #12 provides role-scoped live history with date-filtered polling and stale-data indications; PR #13 separates own-QR reporting from official gate presence. PR #17 removes duplicate member dashboard shortcuts while keeping legacy redirects compatible. See [role-scoped history](../testing/ROLE-ACCESS-HISTORY-LIVE.md) and [dashboard navigation](../testing/DUPLICATE-ACCESS-SHORTCUTS.md). Historical PF-08 counts above are not current production totals.
