@@ -5,7 +5,7 @@
 - **Owner:** Peyman Miyandashti — UniTrack developer and remediation owner
 - **Recorded:** 29 November 2026
 - **Priority:** High (engineering priority, not a CVSS rating)
-- **Status:** Four simulated startup failures corrected; local 8/8 targeted and 110/110 full tests passed; CI and deployment readiness pending
+- **Status:** Resolved for reproduced startup-policy defects; merged and deployed in PR #8. Historical local 8/8 targeted and 110/110 full tests preserved; physical and live security acceptance separate.
 - **Reviewed revision:** [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e)
 
 ## What I found
@@ -114,3 +114,8 @@ I reproduced four hosted/production startup-policy failures (4 failures in 2.166
 [Implementation, regression tests and actual results](../testing/2026-11-30-hosted-secret-mfa.md).
 
 Before merging or deploying, privately verify whether a live service tracks main and automatically deploys it; if it does, establish a safe deployment window. Confirm the currently used key is already supplied as SECRET_KEY, is high entropy and satisfies the minimum, and can be preserved exactly across restarts. If any condition is unknown or false, stop and plan recovery; do not replace a key just to pass validation. Ensure administrators can enroll/use MFA and verify recoverable backups of data and required key material. Do not paste secrets, authenticator seeds, recovery codes, or private database records into GitHub or chat. The available Render connector has no read-only environment-variable listing or key-strength verification action, so actual configuration readiness is not established here.
+
+
+## Current release follow-up
+
+PR #8 merged hosted secret and mandatory MFA policy alongside managed PostgreSQL and private Storage cutover. PR #20 changed only the MFA presentation and regression coverage, not authentication logic. See [current release](../deployment/ONLINE-ARCHITECTURE.md) and [MFA verification](../testing/ADMIN-MFA-BRANDING.md). The verification route requires Flask-Login authentication and the administrador role (actual role value `administrativo`); the global request guard requires a verified second factor before protected administrator pages, with setup, verification and logout exempt. An existing password-authenticated administrator can legitimately open the challenge URL before MFA. A screenshot of that page is not an authentication bypass. Anonymous GET is expected to return 401 (login_view=None); authenticated non-admin access is expected to return 403. An incognito production GET and a dashboard check before completing MFA remain pending. An already-verified administrator can revisit the challenge; redirecting them would be a UX improvement, not a demonstrated vulnerability. No new authentication behavior is proposed or applied in this documentation update.
