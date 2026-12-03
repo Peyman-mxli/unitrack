@@ -10,7 +10,7 @@ Authentication identifies a user; authorization determines what they may do. Uni
 ### Enforcing permissions
 Flask-Login's @login_required protects authenticated routes. It is not a role check. The _admin helper checks authentication, active account status and the administrator role. The credential card route uses ownership checks: users may access their own cards, while administrators can access other permanent members' cards. Unauthorized access returns 403, absent records 404. This helps prevent IDOR (Insecure Direct Object Reference). Hiding buttons in HTML does not secure routes. Check privileges on each operation, including photo serving, support conversations, code issuance and QR replacements.
 
-Authorized operators record official campus events; the local demonstration-only self-scan capability is disabled in hosted/production operation. Do not equate self-reported events with physical verification.
+Authorized operators record official campus events. The legacy local demonstration-only self-scan capability is disabled in hosted/production operation, while PR #13 provides separate unverified own-QR reporting for students, teachers, workers and linked registered visitors. Do not equate self-reported events with physical verification. See [role-scoped history](../testing/ROLE-ACCESS-HISTORY-LIVE.md).
 
 ### Practice
 Create isolated student and administrator test accounts. Compare access to administrative pages and to another test user's credential. Verify denial is server-side and no database mutation occurs. Review role checks in admin_views.py, credential_views.py and the shared application hooks.
