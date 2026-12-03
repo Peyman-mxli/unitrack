@@ -202,3 +202,65 @@ This is the source inventory at reviewed revision 71100d5f8990373f709ae1b191a317
 ## Source map update — immutable roles
 
 The archived source link to admin_user_change_role.html describes the original snapshot only. That template is removed on the new branch. See [implementation](https://github.com/Peyman-mxli/unitrack/commit/fd63fe3d1f414149fb16b0cd105f1f797cef9ca6) and [verification](../testing/2026-11-29-immutable-roles.md).
+
+
+## Supplement — deployed revision e4c4806
+
+The original inventory and pinned lesson excerpts above are preserved for reproducibility. This supplement lists 36 additional source paths present at the reviewed deployed revision. File presence is not a new line-by-line source review or execution endorsement. Migration, transfer and credential-rotation scripts are controlled maintenance tools, not routine startup commands; never rerun the one-time transfer or use them on live data for practice.
+
+### Added source, templates, maintenance and tests
+
+- [app/services/auth_rate_limit_service.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/auth_rate_limit_service.py)
+- [app/services/brevo_email_transport.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/brevo_email_transport.py)
+- [app/services/cloud_photo_response.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/cloud_photo_response.py)
+- [app/services/managed_database.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/managed_database.py)
+- [app/services/photo_reference_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/photo_reference_migration.py)
+- [app/services/photo_storage_config.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/photo_storage_config.py)
+- [app/services/scan_browser_flow.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/scan_browser_flow.py)
+- [app/services/supabase_photo_storage.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/services/supabase_photo_storage.py)
+- [app/templates/visitor_access_summary.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/visitor_access_summary.html)
+- [scripts/check_homepage_assets.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/check_homepage_assets.py)
+- [scripts/check_mobile_layout.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/check_mobile_layout.py)
+- [scripts/check_postgres_bootstrap.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/check_postgres_bootstrap.py)
+- [scripts/create_fresh_migration_backup.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/create_fresh_migration_backup.py)
+- [scripts/plan_recovery_photo_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/plan_recovery_photo_migration.py)
+- [scripts/rehearse_cloud_photo_application.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_cloud_photo_application.py)
+- [scripts/rehearse_live_photo_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_live_photo_migration.py)
+- [scripts/rehearse_managed_cloud_startup.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_managed_cloud_startup.py)
+- [scripts/rehearse_postgres_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_postgres_migration.py)
+- [scripts/rehearse_recovery_application.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_recovery_application.py)
+- [scripts/rehearse_recovery_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_recovery_migration.py)
+- [scripts/rehearse_supabase_storage.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rehearse_supabase_storage.py)
+- [scripts/rotate_cloud_runtime_password.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/rotate_cloud_runtime_password.py)
+- [scripts/run_final_regressions.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/run_final_regressions.py)
+- [scripts/transfer_verified_cloud_recovery.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/transfer_verified_cloud_recovery.py)
+- [scripts/verify_cloud_schema_and_runtime.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/verify_cloud_schema_and_runtime.py)
+- [scripts/verify_recovery_backup.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/verify_recovery_backup.py)
+- [scripts/verify_recovery_credentials.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/verify_recovery_credentials.py)
+- [scripts/verify_recovery_photos.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/verify_recovery_photos.py)
+- [scripts/verify_supabase_photo_adapter.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/scripts/verify_supabase_photo_adapter.py)
+- [tests/run_postgresql_photo_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/run_postgresql_photo_migration.py)
+- [tests/run_postgresql_regressions.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/run_postgresql_regressions.py)
+- [tests/test_brevo_email_transport.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_brevo_email_transport.py)
+- [tests/test_cloud_photo_writes.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_cloud_photo_writes.py)
+- [tests/test_photo_reference_migration.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_photo_reference_migration.py)
+- [tests/test_photo_storage_config.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_photo_storage_config.py)
+- [tests/test_supabase_photo_storage.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_supabase_photo_storage.py)
+
+### Current changed entry points
+
+- [app/templates/auth_admin_mfa.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/auth_admin_mfa.html)
+- [app/templates/public_landing.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/public_landing.html)
+- [app/routes/auth_routes.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/routes/auth_routes.py)
+- [app/__init__.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/__init__.py)
+- [config.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/config.py)
+- [requirements.txt](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/requirements.txt)
+- [app/templates/professor_base.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/professor_base.html)
+- [app/templates/professor_dashboard.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/professor_dashboard.html)
+- [app/templates/personal_dashboard.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/personal_dashboard.html)
+- [app/templates/credential_visitor_pass.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/credential_visitor_pass.html)
+- [app/templates/admin_access_control.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/admin_access_control.html)
+- [tests/test_unitrack.py](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/tests/test_unitrack.py)
+- [.github/workflows/unittests.yml](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/.github/workflows/unittests.yml)
+
+[Current architecture](../deployment/ONLINE-ARCHITECTURE.md) | [Current MFA acceptance](../testing/ADMIN-MFA-BRANDING.md)
