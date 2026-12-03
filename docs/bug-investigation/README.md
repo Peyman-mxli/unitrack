@@ -8,7 +8,9 @@
 
 I maintain UniTrack as a full-stack academic software project. I reviewed its source code and GitHub Actions results with AI assistance to identify real defects, reliability risks and design limitations. I am responsible for investigating, implementing and validating corrective changes. I use this journal to document what I found, why it matters, how I plan to fix it, and evidence that the fix works. I will mark issues resolved only after implementation and verification.
 
-## Current release follow-up — December 1, 2026
+## Current release follow-up — December 2, 2026
+
+PR #20 is merged and Live, with the redesigned MFA challenge visually confirmed locally and online. [MFA branding and security interpretation](../testing/ADMIN-MFA-BRANDING.md). No authentication bypass has been demonstrated; clean-session live verification is pending.
 
 [Online architecture and release history](../deployment/ONLINE-ARCHITECTURE.md) consolidates verified releases and pending acceptance. UT-006 was merged in PR #8 with managed PostgreSQL/private Storage cutover; the older pending status and totals below are retained as historical snapshots. New GitHub issues are tracked separately from the UT numbering: #9 email recovery (deployed, inbox acceptance pending), #11 private access history and personal QR movements (PRs #12/#13), #14 scan refresh (PR #15), #16 duplicate dashboard shortcuts (PR #17, student UI accepted), #18 teacher mobile layout (PR #19, teacher UI accepted). See [testing index](../testing/README.md). Do not equate merge or CI success with complete live acceptance.
 
@@ -21,7 +23,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-003](UT-003-concurrent-access-scans.md) | Concurrent access scans and duplicate visits | High | Resolved for reproduced scenarios; local and PR CI passed; merged |
 | [UT-004](UT-004-visitor-approval-transaction.md) | Non-atomic visitor request approval | High | Resolved; local and PR CI passed; merged |
 | [UT-005](UT-005-login-counter-concurrency.md) | Concurrent login counter updates | High | Resolved for reproduced scenarios; local and PR CI passed; merged |
-| [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Four simulated startup failures corrected; local 8/8 targeted and 110/110 full tests passed; CI and deployment readiness pending |
+| [UT-006](UT-006-hosted-secret-mfa.md) | Hosted secret-key persistence and MFA enforcement | High | Resolved for reproduced startup-policy failures; merged in PR #8 and deployed. Physical MFA and clean-session acceptance remain separate |
 | [UT-007](UT-007-dashboard-statistics.md) | Dashboard visitor counts and cross-midnight exits | Medium | Confirmed query behavior; UI regression pending |
 | [UT-008](UT-008-password-history-performance.md) | Redundant password-history verification | Medium | Confirmed duplicated code path; performance not measured |
 | [UT-009](UT-009-timezone-dst.md) | Timezone-naive campus timestamps | Medium | Confirmed implementation; transition regression pending |
@@ -33,7 +35,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-017](UT-017-missing-campus-image.md) | Missing campus hero photograph | Medium | Resolved; local visual/HTTP and Linux/Windows regression passed |
 | [UT-018](UT-018-missing-favicon.md) | Missing website favicon | Low | Resolved; local HTTP, browser visual and Linux/Windows regression passed |
 
-**16 current findings documented: 7 high, 7 medium, 2 low at initial assessment; 4 are now resolved and 12 remain open.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
+**Historical register: 16 findings, of which eight are resolved for their documented scenarios (UT-001–006 and UT-017–018), leaving eight findings requiring follow-up.** In addition, two historical password-security improvements have been implemented and have passing targeted CI evidence (UT-012 and UT-013). Priorities are engineering assessments, not formal vulnerability severity scores. Source review is not an exhaustive penetration test. The reviewed revision is [eee4029](https://github.com/Peyman-mxli/unitrack/commit/eee402914b70a2b3246002a388b2021fc7eb1b6e).
 
 ## Historical corrections — implemented and verified in CI
 
@@ -42,7 +44,7 @@ I maintain UniTrack as a full-stack academic software project. I reviewed its so
 | [UT-012](UT-012-password-hashing.md) | Explicit salted scrypt hashing and exact password preservation | [5 November fix](https://github.com/Peyman-mxli/unitrack/commit/57118af64983abd4e6e08f4bb467792c2f75a276); targeted test passed; historical plaintext storage not proven |
 | [UT-013](UT-013-password-reuse.md) | Per-account password history and reuse prevention | [7 November fix](https://github.com/Peyman-mxli/unitrack/commit/0f5b391763f65d6a2b6e91c96c95955cb16655f7); targeted test passed |
 
-**Total journal records: 18 (12 open findings, 4 resolved findings UT-001, UT-002, UT-017 and UT-018, and 2 historical improvements).** Local database verification remains separate.
+**Original journal: 18 records (8 resolved findings UT-001–006 and UT-017–018, 8 remaining findings, 2 historical improvements UT-012/013).** New GitHub issues are tracked separately; resolution applies only to verified scenarios. Local database verification remains separate.
 
 ## Verified CI evidence
 
