@@ -2,7 +2,11 @@
 
 [Project README](../../README.md) | [Investigation journal](../bug-investigation/README.md) | [Lesson 24](../masterclass/24-automated-testing-debugging.md) | [Actual test results](2026-11-29-windows-verification.md)
 
-## Current verification checkpoint — December 1, 2026
+## Current verification checkpoint — December 2, 2026
+
+[PR #20](https://github.com/Peyman-mxli/unitrack/pull/20) merged at [e4c4806](https://github.com/Peyman-mxli/unitrack/commit/e4c4806b8115f906b43ec1462f705d6b12cffb35). All four CI jobs passed: Linux/Windows tests and both security audit jobs. Linux logs record 165 tests in 54.454 s and 70 Chromium page/viewport checks (60 existing plus ten MFA checks). [Test run](https://github.com/Peyman-mxli/unitrack/actions/runs/46794978313) | [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46794978392). Render deployment dep-dc8hmrvlot8c73aquhq0 became Live at 2026-12-03 07:34:55 UTC. Local and hosted verification-page screenshots show the campus photo, UPBC mark, burgundy header, purple action and responsive card. This confirms presentation, not fresh physical-device MFA acceptance or anonymous access rejection.
+
+[Administrator MFA branding and pending security acceptance](ADMIN-MFA-BRANDING.md). The earlier PR #19 figures below are historical.
 
 See [online architecture and release history](../deployment/ONLINE-ARCHITECTURE.md), [PostgreSQL migration](POSTGRESQL-COMPATIBILITY.md), [production email](PRODUCTION-EMAIL-DELIVERY.md), [QR refresh](QR-FORM-RESUBMISSION.md), [duplicate shortcuts](DUPLICATE-ACCESS-SHORTCUTS.md), [mobile layout](MOBILE-ROLE-LAYOUT.md) and [HTTP status codes](../masterclass/HTTP-STATUS-CODES.md). PR #19 passed 165 integration tests and 60 Chromium layout checks at five viewport widths; [CI run](https://github.com/Peyman-mxli/unitrack/actions/runs/46707392981). The older counts below are historical. Local admin login on managed PostgreSQL and HTTPS HEAD 200 were confirmed; a private admin-photo request returned 200 in supabase-read mode. Do not run destructive tests against shared production data.
 
