@@ -210,3 +210,8 @@ The revocation option is specific to curl's Schannel backend and tolerates missi
 - [RFC 6585 — Additional HTTP Status Codes](https://www.rfc-editor.org/rfc/rfc6585.html)
 - [curl command-line reference](https://curl.se/docs/manpage.html)
 - [Cloudflare 5xx troubleshooting](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/)
+
+
+## UniTrack MFA access: interpreting 200, 302, 401 and 403
+
+At deployed revision e4c4806, the MFA challenge requires an authenticated administrator session. Expected anonymous GET: 401; authenticated non-admin GET: 403; password-authenticated admin challenge: 200; access to a protected dashboard before MFA: redirect to the challenge (or JSON rejection when applicable); invalid second factor: 400. These are source-derived expectations, not a claim that every production case was retested. A 200 challenge page does not prove an authorization bypass, just as a 302 does not prove successful login. See [current evidence](../testing/ADMIN-MFA-BRANDING.md).
