@@ -10,7 +10,7 @@ The access-control service is separate from academic attendance. AccessLog store
 ### Business rules
 An authorized valid scan when no visit is open records entry. A subsequent deliberate scan closes the visit and records exit. A timeline may display two events from one database row. Permanent and temporary visitor credentials follow distinct validation flows. Unauthorized scans, expired credentials, or accidental duplicate submissions should not create unwanted events. A public QR link opened with GET must not write an access record.
 
-The real service supports role checks and scan parsing; app/routes/admin_views.py and role-specific routes coordinate operator submissions. Local student self-scans are only a demonstration, not evidence of physical presence.
+The real service supports role checks and scan parsing; app/routes/admin_views.py and role-specific routes coordinate operator submissions. The legacy local student demonstration is not evidence of physical presence. In current releases, private own-QR movements for students, teachers, workers and linked visitors are separately recorded as unverified personal reports; only authorized operator scans establish the official gate timeline. See [PR #13 and role history](../testing/ROLE-ACCESS-HISTORY-LIVE.md).
 
 ### Practice
 In a test database scan an authorized demo credential, verify an open visit, then deliberately scan again and verify exit. Test repeated rapid submissions and compare before/after database rows. Check time-zone presentation in Mexicali. Do not use a real gate or live credentials.
