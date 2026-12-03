@@ -11,11 +11,13 @@
 **Updated academic security proposal and code-to-feature map:** [Proyecto Integrador II — Seguridad 2026](docs/PROYECTO_INTEGRADOR_II_SEGURIDAD_2026.md). The linked report includes evidence requests PF-01–PF-22; unverified cases remain pending rather than being marked passed.
 
 
-## Current online architecture — December 1, 2026
+## Current online architecture — December 2, 2026
 
 **[Online architecture, technology decisions, release history and local operation](docs/deployment/ONLINE-ARCHITECTURE.md)** is the current deployment reference. UniTrack now runs on Render with managed Supabase PostgreSQL, private Supabase Storage and Brevo HTTPS transactional email. SQLite and local photos remain available for isolated development. GitHub tracks code, not accounts, photos or secrets.
 
-The authorized migration verified 30 tables, 146 records, 22 sequences and eight private photo objects at cutover; the later local administrator dashboard showed seven accounts. Managed startup verifies the restricted database connection and schema without creating tables or seeding users. The last verified live application release is PR #19 / commit 254d4ed; auto-deploy was disabled for controlled releases. Local authorized HTTPS login and cloud-photo HTTP delivery were verified. Inbox/reset acceptance, physical gate and broader mobile acceptance remain open.
+The authorized migration verified 30 tables, 146 records, 22 sequences and eight private photo objects at cutover; the later local administrator dashboard showed seven accounts. Managed startup verifies the restricted database connection and schema without creating tables or seeding users. The last verified live application release is PR #20 / commit e4c4806; auto-deploy is disabled for controlled releases. The branded administrator MFA verification page is visually confirmed locally and online. Local authorized HTTPS login and cloud-photo HTTP delivery were verified. Inbox/reset acceptance, physical gate and broader mobile acceptance remain open.
+
+**[Administrator MFA redesign and security verification](docs/testing/ADMIN-MFA-BRANDING.md):** campus photo, university mark, responsive authentication card; 165 tests and 70 Chromium checks passed. Anonymous and non-admin live access verification is still pending; a password-authenticated administrator may legitimately reach the challenge.
 
 ## UniTrack Engineering Masterclass (English)
 
@@ -185,7 +187,7 @@ This downloads the current **source code**. It does not download private account
 
 ## 🚀 Features
 
-* 🔐 Role-based accounts with scrypt-hashed passwords, 8-character minimum, password-history protection, 5-attempt temporary lockout, and optional administrator TOTP MFA.
+* 🔐 Role-based accounts with scrypt-hashed passwords, 8-character minimum, password-history protection, 5-attempt temporary lockout, and mandatory administrator TOTP MFA in hosted/production mode (optional in ordinary local development).
 * 🧾 Registration requires an administrator-issued, role-specific, expiring, single-use validation code; the administrator must verify affiliation before sharing it.
 * 🪪 Promptly available personal printable digital ID with stable signed QR credential, intended to reduce dependence on delayed physical card issuance.
 * 📱 Authorized operator QR/camera and manual-code check-in / check-out with event history; passive QR link opening does not register a campus visit.
