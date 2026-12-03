@@ -8,7 +8,7 @@ Understand the technology, trace its implementation and security implications, a
 UniTrack is an academic full-stack campus digital identity and QR access-control platform developed for Proyecto Integrador II at Universidad Politécnica de Baja California. It supports preventive security through verified account registration, permanent digital credentials, authorized entry/exit records, temporary visitor passes, notices and private support. It is not an officially adopted UPBC gate system, does not detect weapons and does not physically operate gates.
 
 ### Explain the architecture
-Browser (HTML/CSS/JavaScript) → HTTP → Flask routes and request security → Python services → SQLAlchemy models → SQLite or configured database → response rendered with Jinja2 or JSON. Explain client/server boundaries and separation of concerns. Stack: Python 3.11, Flask 3.1.3, Flask-Login 0.6.3, Flask-SQLAlchemy 3.1.1, SQLAlchemy 2.0.48, Flask-Migrate 4.1.0, Jinja2 3.1.6, Werkzeug 3.1.9, itsdangerous 2.2.0, qrcode 8.2, Pillow 13.0.0, cryptography 50.0.0, Gunicorn 23.0.0 and PostgreSQL driver, plus jsQR, Git and GitHub Actions. Dependency declarations are not proof every feature is used.
+Browser (HTML/CSS/JavaScript) → HTTP → Flask routes and request security → Python services → SQLAlchemy models → SQLite for isolated development or managed Supabase PostgreSQL for production → response rendered with Jinja2 or JSON. Explain client/server boundaries and separation of concerns. Stack: Python 3.11, Flask 3.1.3, Flask-Login 0.6.3, Flask-SQLAlchemy 3.1.1, SQLAlchemy 2.0.48, Flask-Migrate 4.1.0, Jinja2 3.1.6, Werkzeug 3.1.9, itsdangerous 2.2.0, qrcode 8.2, Pillow 13.0.0, cryptography 50.0.0, Gunicorn 23.0.0 and PostgreSQL driver, plus jsQR, Git and GitHub Actions. Dependency declarations are not proof every feature is used.
 
 ### Defense walkthrough
 Demonstrate admin-issued one-time registration code, test account login, stable credential, operator entry and exit, replacement and old-QR rejection, a temporary visitor and unified timeline. Describe scrypt, password history, lockout, signed QR generations, RBAC, CSRF, session binding, TOTP and photo validation. Explain the omitted visitor table bug and additive photo association. Discuss tests honestly: 82 automated passes reported 21 November, eight manually favorable cases with print defect, PF-09–22 pending/partial, PF-23 automatic pass with visual acceptance pending.
@@ -66,3 +66,8 @@ def review_replacement(request_id, admin, approve):
 - [GitHub Actions documentation](https://docs.github.com/en/actions)
 
 [Return to course index](README.md)
+
+
+## Current defense checkpoint
+
+Explain why the online deployment separates Render/Gunicorn application hosting, Supabase PostgreSQL and private Storage, and Brevo transactional mail. Show how the password-authenticated administrator reaches the second-factor challenge without gaining protected dashboard access. PR #20's branding is visually accepted; anonymous production denial and complete live role/MFA checks remain pending. Cite [current architecture](../deployment/ONLINE-ARCHITECTURE.md) and [MFA release evidence](../testing/ADMIN-MFA-BRANDING.md). Do not claim full operational certification.
