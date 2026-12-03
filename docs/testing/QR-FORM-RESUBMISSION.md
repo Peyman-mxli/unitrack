@@ -3,7 +3,7 @@
 **Discovered:** December 1, 2026.  
 **Environment:** UniTrack production on Render, PostgreSQL on Supabase, mobile browser.  
 **Severity:** High (proposed; unintended entry/exit records affect data integrity).  
-**Status:** correction committed; automated and production acceptance pending.
+**Status:** merged and deployed (PR #15); automated regression implemented, physical refresh acceptance remains separate.
 
 ## 1. How I discovered the problem
 
@@ -66,4 +66,4 @@ Historical movements are retained. Unintended previous events require separately
 
 ## December 1 release follow-up
 
-[PR #15](https://github.com/Peyman-mxli/unitrack/pull/15) merged at 20583f9 and is included in later verified live deployment 254d4ed. HTTP 303 Post/Redirect/Get prevents browser refresh of the resulting GET page from repeating the preceding scan POST; it does not guarantee universal raw POST idempotency. Physical-device acceptance is distinct from automated regression evidence.
+[PR #15](https://github.com/Peyman-mxli/unitrack/pull/15) merged at 20583f9 and is included in later verified deployments 254d4ed and e4c4806. HTTP 303 Post/Redirect/Get prevents browser refresh of the resulting GET page from repeating the preceding scan POST; it does not guarantee universal raw POST idempotency. Physical-device acceptance is distinct from automated regression evidence.
