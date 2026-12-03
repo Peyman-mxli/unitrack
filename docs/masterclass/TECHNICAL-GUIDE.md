@@ -2,9 +2,11 @@
 
 [Course index](README.md) | [Full source map](SOURCE-MAP.md) | [Project home](../../README.md)
 
-## Current architecture (December 1, 2026)
+## Current architecture (December 2, 2026)
 
 [Online architecture and migration decisions](../deployment/ONLINE-ARCHITECTURE.md) supersedes earlier deployment assumptions. Production uses Render/Gunicorn, managed Supabase PostgreSQL with verified TLS, private Supabase Storage and Brevo HTTPS transactional mail. Flask-Login remains the authentication system. Historical code and test excerpts below retain their original dates.
+
+PR #20 is now Live on Render (e4c4806), with branded administrator MFA verification confirmed locally and online. Linux CI recorded 165 integration tests and 70 Chromium checks. The challenge requires an authenticated administrator session; full MFA is required before protected pages. Clean-session live denial testing remains pending. [Current MFA acceptance](../testing/ADMIN-MFA-BRANDING.md).
 
 ## 1. Project purpose and scope
 
