@@ -18,7 +18,7 @@ Use a disposable administrator, enroll a test authenticator and verify a current
 ### Check your understanding
 Q: Why encrypt the TOTP secret? A: The server must recover it to generate expected codes.
 Q: Why store the last counter? A: To reduce replay of accepted codes.
-Q: Is MFA mandatory in every environment? A: Enforcement depends on configuration.
+Q: Is MFA mandatory in every environment? A: Hosted/production administrator MFA is mandatory; ordinary isolated development may configure it differently.
 
 ## Actual source excerpt
 From `app/services/admin_mfa_service.py`, lines 42–60 at the reviewed revision. Excerpt may require surrounding code.
@@ -58,3 +58,8 @@ def verify_totp(secret, code, last_counter=-1, now=None):
 I reproduced four hosted/production startup-policy failures (4 failures in 2.166 s at [c5d9cd6](https://github.com/Peyman-mxli/unitrack/commit/c5d9cd6f2cb600a6bcc0107bc5e8ec5fd8b4679d)): missing and short hosted secrets were accepted, and simulated hosted and production configurations allowed administrator MFA to be disabled. In [cb02bc7](https://github.com/Peyman-mxli/unitrack/commit/cb02bc76745a3f9c66b59e332ff3873d3adec9a6), I enforced an explicit persistent secret (32-character minimum excluding surrounding whitespace for validation), mandatory administrator MFA, secure HttpOnly SameSite=Lax session and remember cookies, operator-only scanning, and disabled local self-scanning and debug in hosted/production modes. I retained the exact existing configured key and local private key fallback. Actual Windows results: eight targeted regressions passed in 3.611 s; full integration suite passed 110/110 in 63.588 s. Synthetic key continuity across application instances was tested. No migration or key rotation is included. PR CI and private deployment readiness remain pending. Actual Render settings, live credential continuity and operational recovery are unverified.
 
 [Implementation, regression tests and actual results](../testing/2026-11-30-hosted-secret-mfa.md).
+
+
+## Current release: branded challenge and authentication boundary
+
+PR #20 is deployed at e4c4806 and visually confirmed locally and online. The MFA page is a second-factor challenge, not the protected dashboard. `@login_required` checks the existing password-authenticated session, the route checks the `administrativo` role, and the global guard requires the verified second factor before protected pages. Anonymous GET is expected to return 401; authenticated non-admin requests are expected to return 403. Password-authenticated administrators may reach the challenge. The clean-session production test is still pending. [Full acceptance record](../testing/ADMIN-MFA-BRANDING.md).
