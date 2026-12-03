@@ -359,3 +359,8 @@ with tempfile.TemporaryDirectory() as folder:
             self.assertFalse(second["ADMIN_MFA_REQUIRED"])
             self.assertFalse(second["SESSION_COOKIE_SECURE"])
 ```
+
+
+## Later release checkpoint
+
+The original local-only results remain historical. [PR #8](https://github.com/Peyman-mxli/unitrack/pull/8) merged and deployed the hosted security policy with managed database cutover. [PR #20](https://github.com/Peyman-mxli/unitrack/pull/20) subsequently redesigned the shared MFA template and passed all four CI jobs; see [current acceptance evidence](ADMIN-MFA-BRANDING.md). No new startup-policy tests were executed for this documentation revision.
