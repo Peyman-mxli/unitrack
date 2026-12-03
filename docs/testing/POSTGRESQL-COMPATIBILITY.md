@@ -1005,3 +1005,8 @@ Do not repeat the one-time transfer. All original recovery data and isolated loc
 ### Step 37 — Cutover and local integration follow-up (December 1, 2026)
 
 The earlier no-deploy statement records the transfer checkpoint, not the current state. [PR #8](https://github.com/Peyman-mxli/unitrack/pull/8) merged managed startup and private Storage. Later application releases reached Render; the last verified deployment in this work was PR #19 / 254d4ed (Live). I authenticated as the restricted runtime role from Windows using certificate-verified PostgreSQL TLS, started the managed application, verified HTTPS and signed in to the administrator dashboard showing seven accounts. Local photo storage initially pointed to local files; setting supabase-read and recreating the app disabled application cloud writes and the admin-photo request returned 200. No source change or repeated transfer was needed. The old hosted SQLite contents remain unknown. Complete physical MFA/QR, photo and email acceptance and restore drills remain separate. See [architecture and release history](../deployment/ONLINE-ARCHITECTURE.md).
+
+
+### Subsequent release — December 2, 2026 (campus time)
+
+The managed production application subsequently advanced from PR #19 / 254d4ed to PR #20 / e4c4806. Render confirmed deployment dep-dc8hmrvlot8c73aquhq0 Live at 2026-12-03 07:34:55 UTC. Local managed startup and both local and hosted MFA challenge presentation were confirmed. This release changes MFA presentation and tests, not the managed database, credentials or migration procedure. Historical migration counts and older deployment checkpoints above are preserved. [MFA release record](ADMIN-MFA-BRANDING.md).
