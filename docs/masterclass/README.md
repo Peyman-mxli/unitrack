@@ -38,6 +38,8 @@ Study the lessons in order. Each includes source-linked excerpts, explanations, 
 
 ## Supplemental technical references
 
+- [Administrator MFA redesign, verified deployment and security acceptance](../testing/ADMIN-MFA-BRANDING.md) — PR #20, e4c4806, 165 integration tests and 70 Chromium checks.
+
 - [Current online architecture and technology decisions](../deployment/ONLINE-ARCHITECTURE.md) — Render, Supabase, Brevo, managed startup, local HTTPS and release history.
 
 - [HTTP status codes — all named registry entries, Flask logs, troubleshooting and review questions](HTTP-STATUS-CODES.md)
