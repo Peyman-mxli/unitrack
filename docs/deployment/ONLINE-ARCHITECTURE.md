@@ -1,6 +1,6 @@
 # UniTrack — From local prototype to online application
 
-**Engineering architecture and release record — December 1, 2026**
+**Engineering architecture and release record — December 2, 2026 (campus time)**
 
 [Project home](../../README.md) | [Masterclass](../masterclass/README.md) | [Migration evidence](../testing/POSTGRESQL-COMPATIBILITY.md) | [Brevo configuration](BREVO-UNITRACK-EMAIL-SETUP.md)
 
@@ -52,9 +52,10 @@ Private photo routes check authentication and authorization; cloud modes are loc
 | Prevent refresh from repeating a scan | [PR #15](https://github.com/Peyman-mxli/unitrack/pull/15), merge 20583f9; HTTP 303 Post/Redirect/Get, not universal raw POST idempotency |
 | Duplicate dashboard shortcuts | [PR #17](https://github.com/Peyman-mxli/unitrack/pull/17), merge 42600bc; one canonical member dashboard access shortcut, verified student UI |
 | Teacher portrait layout and worker/visitor mobile hardening | [PR #19](https://github.com/Peyman-mxli/unitrack/pull/19), merge 254d4ed; 165 integration tests and 60 Chromium layout checks in CI, user-confirmed teacher mobile layout |
+| Branded MFA pages and responsive authentication layout | [PR #20](https://github.com/Peyman-mxli/unitrack/pull/20), merge e4c4806; 165 tests, 70 layout checks, local and hosted visual confirmation; [acceptance record](../testing/ADMIN-MFA-BRANDING.md) |
 | HTTP response reference | [HTTP Status Codes](../masterclass/HTTP-STATUS-CODES.md), documentation-only |
 
-Last verified application deployment in this work: [254d4ed](https://github.com/Peyman-mxli/unitrack/commit/254d4edebf8713b619d99b04abdf0623cdbe04d1), Render deployment dep-dc7gk2i9lscs73ajghjg, Live. Automatic deployment was disabled for controlled releases. Subsequent documentation commits do not establish a new runtime deployment.
+Last verified application deployment in this work: [e4c4806](https://github.com/Peyman-mxli/unitrack/commit/e4c4806b8115f906b43ec1462f705d6b12cffb35), Render deployment dep-dc8hmrvlot8c73aquhq0, Live (December 3 UTC). Automatic deployment was disabled for controlled releases. Subsequent documentation commits do not establish a new runtime deployment.
 
 ## Local operation on Windows
 
@@ -117,3 +118,10 @@ If variables are configured inside Python rather than PowerShell, restart the ap
 - [Supabase database connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [TLS](https://supabase.com/docs/guides/platform/ssl-enforcement), [private buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 - [Brevo transactional email](https://developers.brevo.com/docs/send-a-transactional-email)
 - [mkcert](https://github.com/FiloSottile/mkcert)
+
+
+## Latest release follow-up — December 2, 2026 (campus time; December 3 UTC deployment)
+
+[PR #20](https://github.com/Peyman-mxli/unitrack/pull/20) merged at [e4c4806](https://github.com/Peyman-mxli/unitrack/commit/e4c4806b8115f906b43ec1462f705d6b12cffb35). All four CI jobs passed: Linux/Windows tests and both security audit jobs. Linux logs record 165 tests in 54.454 s and 70 Chromium page/viewport checks (60 existing plus ten MFA checks). [Test run](https://github.com/Peyman-mxli/unitrack/actions/runs/46794978313) | [Security audit](https://github.com/Peyman-mxli/unitrack/actions/runs/46794978392). Render deployment dep-dc8hmrvlot8c73aquhq0 became Live at 2026-12-03 07:34:55 UTC. Local and hosted verification-page screenshots show the campus photo, UPBC mark, burgundy header, purple action and responsive card. This confirms presentation, not fresh physical-device MFA acceptance or anonymous access rejection.
+
+The verification route requires Flask-Login authentication and the administrador role (actual role value `administrativo`); the global request guard requires a verified second factor before protected administrator pages, with setup, verification and logout exempt. An existing password-authenticated administrator can legitimately open the challenge URL before MFA. A screenshot of that page is not an authentication bypass. Anonymous GET is expected to return 401 (login_view=None); authenticated non-admin access is expected to return 403. An incognito production GET and a dashboard check before completing MFA remain pending. An already-verified administrator can revisit the challenge; redirecting them would be a UX improvement, not a demonstrated vulnerability. No new authentication behavior is proposed or applied in this documentation update.
