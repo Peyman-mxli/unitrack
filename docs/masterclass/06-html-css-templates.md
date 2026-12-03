@@ -56,3 +56,8 @@ From `app/templates/auth_register.html`, lines 564–587 at the reviewed source 
 - [SQLAlchemy documentation](https://docs.sqlalchemy.org/)
 
 [Return to course index](README.md)
+
+
+## Current UI release — PR #20
+
+The shared [auth_admin_mfa.html](https://github.com/Peyman-mxli/unitrack/blob/e4c4806b8115f906b43ec1462f705d6b12cffb35/app/templates/auth_admin_mfa.html) now reuses the public campus image, UPBC mark, burgundy header and purple primary action. CSS switches from two columns to a stacked layout at 820px. Setup, verification and recovery share the template; the original form actions, field names and CSRF tokens are preserved. See [branding evidence](../testing/ADMIN-MFA-BRANDING.md) and [mobile layout](../testing/MOBILE-ROLE-LAYOUT.md).
