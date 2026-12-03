@@ -30,7 +30,7 @@ Synthetic accounts and temporary database:
 - Repeat with a teacher, worker and authorized registered visitor pass. Confirm private pages contain no unrelated user's events. Validate visitor pass expiry/revocation behavior and inspect mobile rendering.
 - For production acceptance, use authorized test accounts and avoid submitting real user codes or photos in GitHub/chat. The email-delivery defect #9 remains independent and needs its own acceptance test.
 
-Status: fix candidate and regression tests committed; CI and live verification pending. See [issue #11](https://github.com/Peyman-mxli/unitrack/issues/11).
+Status: PR #12 and follow-up PR #13 merged and deployed; complete role-by-role live acceptance remains pending. See [issue #11](https://github.com/Peyman-mxli/unitrack/issues/11).
 
 
 ## Production follow-up: personal QR registration (December 1, 2026)
@@ -52,3 +52,8 @@ New synthetic route-level tests exercise:
 3. Visitor own-pass entry/exit, unrelated-pass denial, separate gate visit, portal/pass history parity and revoked-pass entry rejection.
 
 The candidate remains unmerged until the exact revision passes CI and is reviewed. Production acceptance requires real authorized test sessions and independently confirmed stored movements. A real camera/browser test is separate from Flask route-level regression coverage. Issue #11 remains open.
+
+
+## Current release follow-up
+
+PR #12 (a397449) introduced role-scoped history and filtered polling; PR #13 (da96675) added separate unverified personal QR movement reporting for non-admin members and linked registered visitors. Both are included in the verified live release e4c4806. See [release history](../deployment/ONLINE-ARCHITECTURE.md). Historical candidate notes are preserved; no claim of full physical gate acceptance is made.
