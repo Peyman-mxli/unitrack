@@ -54,3 +54,8 @@ From `app/static/js/qr-camera.js`, lines 9–30 at the reviewed revision. Excerp
 - [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
 
 [Return to course index](README.md)
+
+
+## Current browser scan behavior
+
+PR #15 uses HTTP 303 Post/Redirect/Get after browser scan submissions to prevent a refresh of the result page from replaying the previous POST. This complements, rather than replaces, duplicate-scan and transactional safeguards. PR #19 hardened responsive scanner layouts. See [refresh regression](../testing/QR-FORM-RESUBMISSION.md) and [mobile regression](../testing/MOBILE-ROLE-LAYOUT.md).
