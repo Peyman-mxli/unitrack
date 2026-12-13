@@ -1,0 +1,101 @@
+name: UniTrack passkey PostgreSQL rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  disposable-postgresql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Rehearse additive migration and restore on disposable PostgreSQL
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          pg() { docker exec -i "$POSTGRES_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres "$@"; }
+          pg -d postgres <<'SQL'
+          CREATE ROLE unitrack_owner NOLOGIN;
+          CREATE ROLE unitrack_runtime NOLOGIN;
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          CREATE ROLE authenticator NOLOGIN;
+          CREATE ROLE service_role NOLOGIN;
+          CREATE SCHEMA unitrack AUTHORIZATION unitrack_owner;
+          GRANT USAGE ON SCHEMA unitrack TO unitrack_runtime;
+          SQL
+          pg -d postgres -1 < docs/testing/sql/UT-028-create-empty-private-application-schema.sql
+          pg -d postgres <<'SQL'
+          INSERT INTO unitrack.users (id,username,email,first_name,last_name,phone,language,password_hash,role,is_active_user,must_change_password)
+          VALUES (1,'SyntheticAdmin','synthetic@example.test','Synthetic','Admin','0000000000','es','synthetic-not-a-real-password-hash','administrativo',true,false);
+          INSERT INTO unitrack.admin_mfa (user_id,encrypted_secret,enabled_at,last_counter,created_at)
+          VALUES (1,'synthetic-not-a-real-secret',TIMESTAMP '2026-01-01',123,TIMESTAMP '2026-01-01');
+          INSERT INTO unitrack.admin_mfa_recovery_codes (user_id,code_hash,used_at)
+          VALUES (1,repeat('a',64),TIMESTAMP '2026-01-02');
+          SQL
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U postgres -Fc -n unitrack postgres > "$RUNNER_TEMP/unitrack-before-passkeys.dump"
+          pg -d postgres < docs/testing/sql/DRAFT-admin-passkey-schema.sql
+          pg -d postgres <<'SQL'
+          DO $$ BEGIN
+            IF (SELECT count(*) FROM pg_tables WHERE schemaname='unitrack' AND tableowner='unitrack_owner' AND rowsecurity) <> 32
+              OR (SELECT count(*) FROM pg_policies WHERE schemaname='unitrack' AND policyname='runtime_backend' AND roles=ARRAY['unitrack_runtime']::name[]) <> 32
+              OR (SELECT count(*) FROM unitrack.users WHERE username='SyntheticAdmin') <> 1
+              OR (SELECT count(*) FROM unitrack.admin_mfa WHERE last_counter=123) <> 1
+              OR (SELECT count(*) FROM unitrack.admin_mfa_recovery_codes WHERE used_at IS NOT NULL) <> 1
+              OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated','authenticator','service_role')
+                AND (has_schema_privilege(oid,'unitrack','USAGE')
+                  OR has_table_privilege(oid,'unitrack.admin_passkeys','SELECT')
+                  OR has_table_privilege(oid,'unitrack.admin_passkey_challenges','SELECT')))
+            THEN RAISE EXCEPTION 'Migration preservation or security check failed'; END IF;
+          END $$;
+          SET ROLE unitrack_runtime;
+          INSERT INTO unitrack.admin_passkeys (user_id,rp_id,credential_id,public_key,sign_count,label,created_at)
+          VALUES (1,'localhost',decode('0102','hex'),decode('0304','hex'),0,'Synthetic key',now());
+          UPDATE unitrack.admin_passkeys SET sign_count=1 WHERE user_id=1;
+          INSERT INTO unitrack.admin_passkey_challenges (id,user_id,purpose,origin,challenge,expires_at)
+          VALUES ('synthetic',1,'authenticate','http://localhost',decode('0102','hex'),now());
+          DELETE FROM unitrack.admin_passkey_challenges WHERE id='synthetic';
+          RESET ROLE;
+          DO $$ BEGIN
+            IF (SELECT count(*) FROM unitrack.admin_passkeys WHERE sign_count=1) <> 1
+              OR EXISTS (SELECT 1 FROM unitrack.admin_passkey_challenges)
+            THEN RAISE EXCEPTION 'Runtime CRUD rehearsal failed'; END IF;
+          END $$;
+          SQL
+          docker exec "$POSTGRES_CONTAINER" createdb -U postgres unitrack_restore
+          docker exec -i "$POSTGRES_CONTAINER" pg_restore -U postgres --exit-on-error -d unitrack_restore < "$RUNNER_TEMP/unitrack-before-passkeys.dump"
+          pg -d unitrack_restore <<'SQL'
+          DO $$ BEGIN
+            IF (SELECT count(*) FROM pg_tables WHERE schemaname='unitrack') <> 30
+              OR (SELECT count(*) FROM unitrack.users WHERE username='SyntheticAdmin') <> 1
+              OR (SELECT count(*) FROM unitrack.admin_mfa WHERE last_counter=123) <> 1
+              OR (SELECT count(*) FROM unitrack.admin_mfa_recovery_codes WHERE used_at IS NOT NULL) <> 1
+              OR to_regclass('unitrack.admin_passkeys') IS NOT NULL
+            THEN RAISE EXCEPTION 'Restore did not reproduce pre-migration state'; END IF;
+          END $$;
+          SQL
+          echo "PASS: synthetic PostgreSQL migration, role checks, CRUD and pre-migration backup restore"
+      - name: Compare migrated database columns with ORM metadata
+        env:
+          UNITRACK_CI_DISPOSABLE_POSTGRES: "true"
+        run: python scripts/check_admin_passkeys_postgres_inventory.py

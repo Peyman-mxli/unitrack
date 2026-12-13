@@ -28,3 +28,7 @@ Actual testing: pending. No production release, database migration, administrato
 ## Session-binding follow-up and browser gate
 
 The MFA verification tag is now bound to the specific enrolled record as well as the password. Existing pre-upgrade MFA sessions must verify again; a replaced enrollment invalidates prior verified sessions. The synthetic integration test checks this. The real Chromium virtual-authenticator gate uses loopback and disposable SQLite, registers a resident credential through the browser and signs in through the rendered interface. Physical Windows Hello and phone pairing remain separate tests. The first pilot revision (3b34ecb) passed 166 integration tests and four CI jobs; the follow-up revision is unverified until its own CI completes.
+
+## Disposable PostgreSQL gate
+
+A separate CI workflow provisions PostgreSQL 17 with synthetic roles and records, rehearses the additive migration, checks private-schema ownership/RLS and runtime CRUD, compares all 32 tables and columns to the ORM, and restores a synthetic pre-migration pg_dump to a separate database. This is not a production backup or verification of Supabase TLS/role identity. The actual production backup restoration and cutover remain required. No production SQL is executed by CI.
