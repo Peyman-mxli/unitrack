@@ -914,12 +914,12 @@ def create_app():
 
         if str(getattr(current_user, "role", "")).strip().lower() == "administrativo":
             from .models.admin_mfa_model import AdminMFA
-            from .utils.session_security import password_session_tag
+            from .utils.session_security import admin_factor_session_tag
             record = db.session.get(AdminMFA, current_user.id)
             enabled = bool(record and record.enabled_at)
-            is_verified = hmac.compare_digest(
+            is_verified = enabled and hmac.compare_digest(
                 str(session.get("admin_mfa_verified") or ""),
-                password_session_tag(current_user)
+                admin_factor_session_tag(current_user, record)
             )
             # The challenge/setup pages and logout remain available; all
             # other administrative pages require a verified second factor.

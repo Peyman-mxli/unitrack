@@ -273,6 +273,14 @@ class UniTrackTests(unittest.TestCase):
                         AdminPasskey.user_id == user_id)).scalar_one()
                 self.assertEqual(post(admin, "revoke", {"id": key_id}).status_code, 200)
                 self.assertEqual(locked.get("/admin/dashboard").status_code, 302)
+                self.assertEqual(admin.get("/admin/dashboard").status_code, 200)
+                # A replaced enrollment invalidates existing verified sessions.
+                from app.services.admin_mfa_service import encrypt_secret, new_totp_secret
+                with self.app.app_context():
+                    record = self.db.session.get(AdminMFA, user_id)
+                    record.encrypted_secret = encrypt_secret(new_totp_secret())
+                    self.db.session.commit()
+                self.assertEqual(admin.get("/admin/dashboard").status_code, 302)
             finally:
                 with self.app.app_context():
                     for model in (AdminPasskeyChallenge, AdminPasskey, AdminMFARecoveryCode, AdminMFA):

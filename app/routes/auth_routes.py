@@ -1282,9 +1282,9 @@ def admin_mfa_setup():
     if request.method == "POST":
         codes = confirm_setup(record, request.form.get("code", "").strip())
         if codes:
-            from app.utils.session_security import password_session_tag
+            from app.utils.session_security import admin_factor_session_tag
             from time import time
-            session["admin_mfa_verified"] = password_session_tag(current_user)
+            session["admin_mfa_verified"] = admin_factor_session_tag(current_user, record)
             session["admin_mfa_verified_at"] = int(time())
             session.pop("admin_passkey_id", None)
             return render_template("auth_admin_mfa.html", mode="recovery", codes=codes)
@@ -1321,9 +1321,9 @@ def admin_mfa_verify():
             current_app.logger.exception("Admin 2FA validation failed")
             accepted = False
         if accepted:
-            from app.utils.session_security import password_session_tag
+            from app.utils.session_security import admin_factor_session_tag
             from time import time
-            session["admin_mfa_verified"] = password_session_tag(current_user)
+            session["admin_mfa_verified"] = admin_factor_session_tag(current_user, record)
             session["admin_mfa_verified_at"] = int(time())
             session.pop("admin_passkey_id", None)
             return redirect(get_notification_first_redirect(

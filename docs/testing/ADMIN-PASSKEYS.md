@@ -24,3 +24,7 @@ The new interface reuses existing branding. Modern WebAuthn JSON APIs are requir
 References: https://www.w3.org/TR/webauthn-3/ ; https://pypi.org/project/webauthn/ ; https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential
 
 Actual testing: pending. No production release, database migration, administrator enrollment or physical-device testing is claimed.
+
+## Session-binding follow-up and browser gate
+
+The MFA verification tag is now bound to the specific enrolled record as well as the password. Existing pre-upgrade MFA sessions must verify again; a replaced enrollment invalidates prior verified sessions. The synthetic integration test checks this. The real Chromium virtual-authenticator gate uses loopback and disposable SQLite, registers a resident credential through the browser and signs in through the rendered interface. Physical Windows Hello and phone pairing remain separate tests. The first pilot revision (3b34ecb) passed 166 integration tests and four CI jobs; the follow-up revision is unverified until its own CI completes.

@@ -21,7 +21,7 @@ from webauthn.helpers.structs import (
 from app.database import db
 from app.models.admin_mfa_model import AdminMFA
 from app.models.admin_passkey_model import AdminPasskey, AdminPasskeyChallenge
-from app.utils.session_security import password_session_tag
+from app.utils.session_security import admin_factor_session_tag
 
 passkey_bp = Blueprint("passkeys", __name__, url_prefix="/auth/admin-passkeys")
 FRESH_SECONDS = 300
@@ -55,7 +55,9 @@ def authorized():
 def recent_factor():
     tag = str(session.get("admin_mfa_verified") or "")
     stamp = session.get("admin_mfa_verified_at")
-    return (hmac.compare_digest(tag, password_session_tag(current_user))
+    record = db.session.get(AdminMFA, current_user.id)
+    return (bool(record and record.enabled_at)
+            and hmac.compare_digest(tag, admin_factor_session_tag(current_user, record))
             and isinstance(stamp, int) and 0 <= time.time() - stamp <= FRESH_SECONDS)
 
 
@@ -217,7 +219,10 @@ def authenticate_finish():
     key.sign_count = result.new_sign_count
     key_id = key.id
     db.session.commit()
-    session["admin_mfa_verified"] = password_session_tag(current_user)
+    record = db.session.get(AdminMFA, current_user.id)
+    if not record or not record.enabled_at:
+        abort(403)
+    session["admin_mfa_verified"] = admin_factor_session_tag(current_user, record)
     session["admin_mfa_verified_at"] = int(time.time())
     session["admin_passkey_id"] = key_id
     return jsonify(success=True, redirect=url_for("admin_views.admin_dashboard"))
