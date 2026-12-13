@@ -37,7 +37,7 @@ def configure_database_startup(app, environ=None):
     return True
 
 
-def verify_managed_database(engine, metadata):
+def verify_managed_database(engine, metadata, optional_passkeys=False):
     """Verify connection identity, privileges and visible table/column inventory.
 
     Full schema parity is independently verified during provisioning.
@@ -58,9 +58,18 @@ def verify_managed_database(engine, metadata):
             if not conn.connection.driver_connection.info.ssl_in_use:
                 raise RuntimeError("Managed database TLS required")
             inspector = inspect(conn)
-            if set(inspector.get_table_names(schema="unitrack")) != {table.name for table in metadata.sorted_tables}:
+            actual = set(inspector.get_table_names(schema="unitrack"))
+            expected = {table.name for table in metadata.sorted_tables}
+            additions = {"admin_passkeys", "admin_passkey_challenges"}
+            # Compatibility release can start before or after the additive migration.
+            # Partial migrations and all unrelated inventory differences still fail.
+            if actual != expected and not (
+                optional_passkeys and additions <= expected and actual == expected - additions
+            ):
                 raise RuntimeError("Managed database table inventory differs")
             for table in metadata.sorted_tables:
+                if table.name not in actual:
+                    continue
                 columns = {col["name"] for col in inspector.get_columns(table.name, schema="unitrack")}
                 if columns != set(table.columns.keys()):
                     raise RuntimeError("Managed database column inventory differs")

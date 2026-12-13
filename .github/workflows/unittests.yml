@@ -105,6 +105,8 @@ jobs:
         env:
           FLASK_DEBUG: "False"
         run: python scripts/check_mobile_layout.py
+      - name: Verify real browser WebAuthn enrollment and sign-in
+        run: python scripts/check_admin_passkeys_browser.py
 
   windows-updater:
     runs-on: windows-latest

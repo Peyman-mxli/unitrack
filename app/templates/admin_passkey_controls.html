@@ -1,0 +1,12 @@
+<div id="passkey-controls" data-mode="{{ mode }}" data-recent="{{ 'yes' if recent else 'no' }}" data-csrf="{{ csrf_token() }}"
+ data-register-options="{{ url_for('passkeys.register_options') }}" data-register-finish="{{ url_for('passkeys.register_finish') }}"
+ data-authenticate-options="{{ url_for('passkeys.authenticate_options') }}" data-authenticate-finish="{{ url_for('passkeys.authenticate_finish') }}"
+ data-revoke="{{ url_for('passkeys.revoke') }}">
+{% if mode == 'verify' or recent %}
+<button type="button" data-hint="">Passkey · Huella, rostro o PIN</button>
+<button type="button" data-hint="client-device">Windows Hello / este dispositivo</button>
+<button type="button" data-hint="hybrid">Verificar con mi teléfono</button>
+{% endif %}
+<p id="passkey-message" role="status" aria-live="polite"></p>
+</div>
+<script src="{{ url_for('static', filename='js/admin-passkeys.js') }}" defer></script>

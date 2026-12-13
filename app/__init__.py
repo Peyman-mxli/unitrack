@@ -50,6 +50,8 @@ def create_app():
     app = Flask(__name__)
 
     app.config.from_object(Config)
+    # Opt-in rollout; preserve the existing mandatory MFA policy.
+    app.config['ADMIN_PASSKEYS_ENABLED'] = os.environ.get('UNITRACK_ADMIN_PASSKEYS', 'false').lower() == 'true'
 
     # Re-evaluate deployment markers at factory startup, even if Config was
     # imported before the environment was configured. Never weaken an already
@@ -771,6 +773,8 @@ def create_app():
 
     # ✅ REGISTER BLUEPRINTS
     app.register_blueprint(auth_bp)
+    from .routes.admin_passkey_routes import passkey_bp
+    app.register_blueprint(passkey_bp)
     app.register_blueprint(admin_views_bp)
     app.register_blueprint(student_views_bp)
     app.register_blueprint(personal_views_bp)
@@ -801,7 +805,7 @@ def create_app():
 
         if managed_database:
             from .services.managed_database import verify_managed_database
-            verify_managed_database(db.engine, db.metadata)
+            verify_managed_database(db.engine, db.metadata, optional_passkeys=not app.config['ADMIN_PASSKEYS_ENABLED'])
         else:
             db.create_all()
             seed_default_admin()
@@ -910,16 +914,29 @@ def create_app():
 
         if str(getattr(current_user, "role", "")).strip().lower() == "administrativo":
             from .models.admin_mfa_model import AdminMFA
-            from .utils.session_security import password_session_tag
+            from .utils.session_security import admin_factor_session_tag
             record = db.session.get(AdminMFA, current_user.id)
             enabled = bool(record and record.enabled_at)
-            is_verified = hmac.compare_digest(
+            is_verified = enabled and hmac.compare_digest(
                 str(session.get("admin_mfa_verified") or ""),
-                password_session_tag(current_user)
+                admin_factor_session_tag(current_user, record)
             )
             # The challenge/setup pages and logout remain available; all
             # other administrative pages require a verified second factor.
             exempt = {"auth.admin_mfa_setup", "auth.admin_mfa_verify", "auth.logout"}
+            # Passkey-authenticated sessions cease to qualify after credential revocation.
+            passkey_id = session.get('admin_passkey_id')
+            if passkey_id is not None:
+                from .models.admin_passkey_model import AdminPasskey
+                valid_key = (app.config['ADMIN_PASSKEYS_ENABLED'] and db.session.execute(
+                    db.select(AdminPasskey.id).where(AdminPasskey.id == passkey_id,
+                        AdminPasskey.user_id == current_user.id)).scalar_one_or_none() is not None)
+                if not valid_key:
+                    is_verified = False
+                    session.pop('admin_mfa_verified', None)
+                    session.pop('admin_mfa_verified_at', None)
+                    session.pop('admin_passkey_id', None)
+            exempt.update({'passkeys.authenticate_options', 'passkeys.authenticate_finish'})
             if request.endpoint in exempt:
                 return
             if enabled and not is_verified:
@@ -989,7 +1006,7 @@ def create_app():
             action, limit, period_seconds = "unlock", 10, 600
         elif route == "/contacto/enviar":
             action, limit, period_seconds = "contact", 5, 3600
-        elif route in {"/auth/admin-2fa/verify", "/auth/admin-2fa/setup"}:
+        elif route in {"/auth/admin-2fa/verify", "/auth/admin-2fa/setup"} or route.startswith("/auth/admin-passkeys/"):
             action, limit, period_seconds = "mfa", 8, 600
 
         if action:

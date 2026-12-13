@@ -170,6 +170,123 @@ class UniTrackTests(unittest.TestCase):
                     self.db.session.delete(record)
                 self.db.session.commit()
 
+    def test_admin_passkey_cryptographic_ceremony_and_boundaries(self):
+        """Real synthetic ES256 registration/assertion; no production credentials."""
+        import base64
+        import hashlib
+        import json
+        import os
+        import struct
+        import time
+        import cbor2
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from app.models.admin_mfa_model import AdminMFA, AdminMFARecoveryCode
+        from app.models.admin_passkey_model import AdminPasskey, AdminPasskeyChallenge
+        from app.models.user_model import User
+        from app.services.admin_mfa_service import current_totp, decrypt_secret
+        from unittest.mock import patch
+
+        def enc(value):
+            return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+        def client_data(kind, challenge, origin="http://localhost"):
+            return json.dumps({"type": kind, "challenge": challenge,
+                               "origin": origin, "crossOrigin": False},
+                              separators=(",", ":")).encode()
+
+        def post(client, path, body, csrf=True):
+            with client.session_transaction() as browser_session:
+                token = browser_session.get("csrf_token")
+            return client.post("/auth/admin-passkeys/" + path, json=body,
+                               headers={"X-CSRF-Token": token} if csrf else {})
+
+        with patch.dict(self.app.config, {"ADMIN_PASSKEYS_ENABLED": True,
+                                          "ADMIN_MFA_REQUIRED": True,
+                                          "APP_BASE_URL": "http://localhost"}):
+            with self.app.app_context():
+                user_id = self.db.session.execute(self.db.select(User.id).where(
+                    User.username == "Admin")).scalar_one()
+            try:
+                anonymous = self.app.test_client()
+                self.assertEqual(anonymous.get("/auth/admin-passkeys/").status_code, 401)
+                student = self._signed_in_client("StudentA")
+                self.assertEqual(post(student, "authenticate/options", {}).status_code, 403)
+                admin = self._signed_in_client("Admin")
+                setup = admin.get("/auth/admin-2fa/setup")
+                self.assertEqual(setup.status_code, 200)
+                with self.app.app_context():
+                    record = self.db.session.get(AdminMFA, user_id)
+                    otp = current_totp(decrypt_secret(record.encrypted_secret), int(time.time())//30)
+                token = re.search(rb'name="csrf_token" value="([^"]+)"', setup.data).group(1).decode()
+                self.assertEqual(admin.post("/auth/admin-2fa/setup", data={
+                    "csrf_token": token, "code": otp}).status_code, 200)
+                locked = self._signed_in_client("Admin")
+                self.assertEqual(locked.get("/admin/dashboard").status_code, 302)
+                self.assertNotEqual(post(locked, "register/options", {}).status_code, 200)
+                self.assertEqual(post(admin, "register/options", {}, csrf=False).status_code, 400)
+                options_response = post(admin, "register/options", {})
+                self.assertEqual(options_response.status_code, 200)
+                options = options_response.get_json()
+                self.assertEqual(options["rp"]["id"], "localhost")
+                self.assertEqual(options["authenticatorSelection"]["userVerification"], "required")
+                private = ec.generate_private_key(ec.SECP256R1())
+                point = private.public_key().public_numbers()
+                cose = cbor2.dumps({1: 2, 3: -7, -1: 1,
+                                    -2: point.x.to_bytes(32, "big"), -3: point.y.to_bytes(32, "big")})
+                identifier = os.urandom(32)
+                rp_hash = hashlib.sha256(b"localhost").digest()
+                auth_data = (rp_hash + b"\x45" + struct.pack(">I", 0) + bytes(16)
+                             + struct.pack(">H", len(identifier)) + identifier + cose)
+                attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})
+                registration = {"id": enc(identifier), "rawId": enc(identifier), "type": "public-key",
+                                "response": {"clientDataJSON": enc(client_data("webauthn.create", options["challenge"])),
+                                             "attestationObject": enc(attestation)}}
+                self.assertEqual(post(admin, "register/finish", {"credential": registration}).status_code, 200)
+                self.assertEqual(post(admin, "register/finish", {"credential": registration}).status_code, 400)
+
+                def assertion(challenge, count=1, origin="http://localhost", flags=5):
+                    cd = client_data("webauthn.get", challenge, origin)
+                    ad = rp_hash + bytes([flags]) + struct.pack(">I", count)
+                    signature = private.sign(ad + hashlib.sha256(cd).digest(), ec.ECDSA(hashes.SHA256()))
+                    return {"id": enc(identifier), "rawId": enc(identifier), "type": "public-key",
+                            "response": {"clientDataJSON": enc(cd), "authenticatorData": enc(ad),
+                                         "signature": enc(signature), "userHandle": enc(str(user_id).encode())}}
+
+                begin = post(locked, "authenticate/options", {})
+                self.assertEqual(begin.status_code, 200)
+                response = assertion(begin.get_json()["challenge"], origin="https://wrong.example")
+                self.assertEqual(post(locked, "authenticate/finish", {"credential": response}).status_code, 400)
+                begin = post(locked, "authenticate/options", {})
+                response = assertion(begin.get_json()["challenge"], flags=1)
+                self.assertEqual(post(locked, "authenticate/finish", {"credential": response}).status_code, 400)
+                self.assertEqual(locked.get("/admin/dashboard").status_code, 302)
+                # Independent client to stay within the real eight-attempt limiter.
+                locked = self._signed_in_client("Admin")
+                begin = post(locked, "authenticate/options", {})
+                response = assertion(begin.get_json()["challenge"])
+                self.assertEqual(post(locked, "authenticate/finish", {"credential": response}).status_code, 200)
+                self.assertEqual(locked.get("/admin/dashboard").status_code, 200)
+                self.assertEqual(post(locked, "authenticate/finish", {"credential": response}).status_code, 400)
+                with self.app.app_context():
+                    key_id = self.db.session.execute(self.db.select(AdminPasskey.id).where(
+                        AdminPasskey.user_id == user_id)).scalar_one()
+                self.assertEqual(post(admin, "revoke", {"id": key_id}).status_code, 200)
+                self.assertEqual(locked.get("/admin/dashboard").status_code, 302)
+                self.assertEqual(admin.get("/admin/dashboard").status_code, 200)
+                # A replaced enrollment invalidates existing verified sessions.
+                from app.services.admin_mfa_service import encrypt_secret, new_totp_secret
+                with self.app.app_context():
+                    record = self.db.session.get(AdminMFA, user_id)
+                    record.encrypted_secret = encrypt_secret(new_totp_secret())
+                    self.db.session.commit()
+                self.assertEqual(admin.get("/admin/dashboard").status_code, 302)
+            finally:
+                with self.app.app_context():
+                    for model in (AdminPasskeyChallenge, AdminPasskey, AdminMFARecoveryCode, AdminMFA):
+                        self.db.session.execute(self.db.delete(model).where(model.user_id == user_id))
+                    self.db.session.commit()
+
     def test_admin_mfa_production_enrollment_policy_and_totp_replay(self):
         from app.services.admin_mfa_service import (
             new_totp_secret, current_totp, verify_totp, encrypt_secret, decrypt_secret
