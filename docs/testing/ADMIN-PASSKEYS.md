@@ -1,6 +1,6 @@
 # Administrator passkeys — opt-in pilot
 
-Status: draft implementation, not deployed or accepted. Existing production remains on its last verified release.
+Status: compatibility release merged and deployed; production schema migrated and feature activation deployment initiated. Physical acceptance and account recovery remain pending. Historical draft notes below describe earlier checkpoints.
 
 ## Goal and observed incident
 
@@ -32,3 +32,9 @@ The MFA verification tag is now bound to the specific enrolled record as well as
 ## Disposable PostgreSQL gate
 
 A separate CI workflow provisions PostgreSQL 17 with synthetic roles and records, rehearses the additive migration, checks private-schema ownership/RLS and runtime CRUD, compares all 32 tables and columns to the ORM, and restores a synthetic pre-migration pg_dump to a separate database. This is not a production backup or verification of Supabase TLS/role identity. The actual production backup restoration and cutover remain required. No production SQL is executed by CI.
+
+## Production rollout — December 13, 2026
+
+PR #21 merged at c8663a8 after integration, Windows, Chromium virtual authenticator, security audit and disposable PostgreSQL rehearsal workflows passed. Main push tests and security audit also passed. Render compatibility deployment dep-dcf97tmtlv9c73cqghu0 reported Live. Operator created a private TLS verify-full custom PostgreSQL application-schema backup (145706 bytes), restored it in an isolated PostgreSQL 17 Docker container with no network, and verified 30 tables, seven users, one MFA enrollment and eight recovery records. This backup covers the application database, not Storage objects or cluster-wide roles.
+
+Production preflight matched these aggregate counts. Applied the reviewed additive schema through the migration API (transaction wrapper supplied by migration runner, RESET ROLE before migration bookkeeping). Post-migration readback confirmed 32 tables, seven users, one MFA enrollment, eight recovery records, two empty new tables owned by unitrack_owner with RLS and restricted runtime policies, zero unauthorized API roles with CRUD privileges; security advisor returned no lints. No existing application rows, passwords, application signing key or Storage objects were changed by migration. Render UNITRACK_ADMIN_PASSKEYS=true was added without replacing other variables; deployment dep-dcf9g8avcj2c73cg9dq0 initiated. Latest observed activation status update_in_progress; live and browser acceptance not yet verified. Existing administrator remains locked out because no unused recovery codes are available. Plan a privately generated one-use recovery credential and owner device registration; never record raw codes or hashes in GitHub.
