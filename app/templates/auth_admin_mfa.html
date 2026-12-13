@@ -99,7 +99,12 @@ main{padding:24px 14px}
 </form>
 {% elif mode == 'verify' %}
 <h1 id="mfa-title">Verificación del administrador</h1>
+{% if config.ADMIN_PASSKEYS_ENABLED %}
+{% include 'admin_passkey_controls.html' %}
+<p>También puedes utilizar tu autenticador o un código de recuperación no utilizado.</p>
+{% else %}
 <p>Introduce tu código de 6 dígitos o un código de recuperación no utilizado para entrar a tu panel.</p>
+{% endif %}
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 <form method="POST" action="{{ url_for('auth.admin_mfa_verify') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -107,6 +112,16 @@ main{padding:24px 14px}
 <input id="mfa_code" name="code" type="text" autocomplete="one-time-code" required maxlength="24">
 <button type="submit">Verificar y continuar</button>
 </form>
+{% elif mode == 'passkeys' %}
+<h1 id="mfa-title">Administrar Passkeys</h1>
+<p>Registra más de un dispositivo. Conserva tu método de recuperación.</p>
+{% if not recent %}<p class="warn">Vuelve a verificar tu identidad antes de modificar tus dispositivos.</p><a class="button" href="{{ url_for('auth.admin_mfa_verify') }}">Verificar identidad</a>{% endif %}
+{% include 'admin_passkey_controls.html' %}
+<ul>{% for key in keys %}
+<li>{{ key.label }} · {{ key.created_at.strftime('%Y-%m-%d') }}
+{% if recent %}<button type="button" data-revoke="{{ key.id }}">Eliminar esta Passkey</button>{% endif %}</li>
+{% else %}<li>No hay dispositivos registrados para este sitio.</li>{% endfor %}</ul>
+<a class="button" href="{{ url_for('admin_views.admin_configuration') }}">Volver a configuración</a>
 {% elif mode == 'recovery' %}
 <h1 id="mfa-title">¡Verificación en dos pasos activada!</h1>
 <p class="warn">Guarda estos códigos de recuperación en un lugar privado, distinto del equipo. Se muestran solo una vez y cada uno funciona una sola vez. Sin tu autenticador ni estos códigos podrías perder acceso al panel.</p>

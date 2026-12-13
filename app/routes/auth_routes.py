@@ -1029,6 +1029,9 @@ def login_page():
     login_user(user, remember=remember_me)
     bind_authenticated_session(user)
     session.pop("admin_mfa_verified", None)
+    session.pop("admin_mfa_verified_at", None)
+    session.pop("admin_passkey_id", None)
+    session.pop("passkey_challenge", None)
     if not session.get("csrf_token"):
         session["csrf_token"] = secrets.token_urlsafe(32)
     update_last_login(user)
@@ -1280,7 +1283,10 @@ def admin_mfa_setup():
         codes = confirm_setup(record, request.form.get("code", "").strip())
         if codes:
             from app.utils.session_security import password_session_tag
+            from time import time
             session["admin_mfa_verified"] = password_session_tag(current_user)
+            session["admin_mfa_verified_at"] = int(time())
+            session.pop("admin_passkey_id", None)
             return render_template("auth_admin_mfa.html", mode="recovery", codes=codes)
         return render_template("auth_admin_mfa.html", mode="setup",
                                qr=provisioning_image_data_uri(provisioning_uri(
@@ -1316,7 +1322,10 @@ def admin_mfa_verify():
             accepted = False
         if accepted:
             from app.utils.session_security import password_session_tag
+            from time import time
             session["admin_mfa_verified"] = password_session_tag(current_user)
+            session["admin_mfa_verified_at"] = int(time())
+            session.pop("admin_passkey_id", None)
             return redirect(get_notification_first_redirect(
                 current_user, get_safe_authenticated_redirect(current_user) or "/admin/dashboard"
             ))
@@ -1368,6 +1377,9 @@ def login():
     login_user(user, remember=remember_me)
     bind_authenticated_session(user)
     session.pop("admin_mfa_verified", None)
+    session.pop("admin_mfa_verified_at", None)
+    session.pop("admin_passkey_id", None)
+    session.pop("passkey_challenge", None)
     if not session.get("csrf_token"):
         session["csrf_token"] = secrets.token_urlsafe(32)
     update_last_login(user)
